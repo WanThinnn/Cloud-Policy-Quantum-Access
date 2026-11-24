@@ -47,7 +47,8 @@ function fixture({ returnedId = [1, 2, 3], prfLength = 32, prfEnabled = true, le
         atob,
         btoa,
         TextEncoder,
-        DOMException
+        DOMException,
+        fetch: async () => ({ ok: false, status: 404 })
     });
     const manager = vm.runInContext(source + '\npqcManager', context);
     return { calls, manager, context };
@@ -67,6 +68,33 @@ test('enrollment verifies the exact credential and leaves provider selection to 
     assert.equal(assertion.userVerification, 'required');
     assert.deepEqual(Array.from(assertion.allowCredentials[0].id), [1, 2, 3]);
     assert.deepEqual(Array.from(registration.extensions.prf.eval.first), Array.from(assertion.extensions.prf.eval.first));
+});
+
+test('an existing agent key cannot trigger another passkey keypair', async () => {
+    const { manager, context, calls } = fixture();
+    context.fetch = async () => ({ ok: true, json: async () => ({ id: 4, native_device_id: 'registered-device' }) });
+    await assert.rejects(manager.setup(), /already have a signing key/);
+    await assert.rejects(manager.unlock(), /Crypto Agent/);
+    assert.deepEqual(calls, []);
+});
+
+test('key transfer passes the same bytes only to the local callback and wipes browser memory', async () => {
+    const { manager, context } = fixture();
+    await manager.initPromise;
+    const secret = new Uint8Array(manager.SK_LEN).fill(11);
+    manager._loadSigningKey({ id: 7, pqc_public_key: 'AQID' }, secret);
+    const pointer = manager.skPtr;
+    let transferred;
+    context.fetch = () => assert.fail('Private material must not be sent to the server');
+    const result = await manager.transferToAgent(7, async material => {
+        transferred = material;
+        return { signature: 'local-proof' };
+    });
+    assert.equal(result.signature, 'local-proof');
+    assert.equal(transferred.public_key, 'AQID');
+    assert.deepEqual(Uint8Array.from(atob(transferred.secret_key), byte => byte.charCodeAt(0)), secret);
+    assert.equal(manager.isUnlocked, false);
+    assert.ok(manager.module.HEAPU8.slice(pointer, pointer + manager.SK_LEN).every(byte => byte === 0));
 });
 
 test('bundled Argon2 opens legacy blobs and writes v2 with independent 16-byte salts', async () => {
@@ -145,6 +173,7 @@ test('explicit recovery-only setup skips WebAuthn and saves no passkey metadata'
     manager.module._OQS_SIG_ml_dsa_87_keypair = () => 0;
     manager._wrapRecoveryKey = async () => 'recovery-fixture';
     context.fetch = async (url, options) => {
+        if (url === '/api/pki/keys/active_key/') return { ok: false, status: 404 };
         assert.equal(url, '/api/pki/keys/');
         assert.equal(options.method, 'POST');
         const payload = JSON.parse(options.body);

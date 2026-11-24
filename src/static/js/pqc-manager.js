@@ -250,6 +250,7 @@ class PqcManager {
      */
     async setup({ usePasskey = true } = {}) {
         await this.initPromise;
+        if (await this.hasKeySetup()) throw new Error('You already have a signing key. Use its current signing method or switch to Crypto Agent.');
 
         const passkey = usePasskey ? await this._getPrfKey(true) : null;
         
@@ -319,6 +320,7 @@ class PqcManager {
         if (!response.ok) throw new Error("Failed to fetch PQC key metadata");
         
         const keyData = await response.json();
+        if (keyData.native_device_id) throw new Error('This key signs through Crypto Agent. Connect your registered agent to continue.');
         if (!keyData.encrypted_pqc_sk_primary) {
             throw new Error("Use your recovery phrase to unlock this signing key.");
         }
@@ -428,7 +430,20 @@ class PqcManager {
      */
     async hasKeySetup() {
         const response = await fetch('/api/pki/keys/active_key/');
+        if (!response.ok && response.status !== 404) throw new Error('Could not check your existing signing key. Sign in again and retry.');
         return response.ok;
+    }
+
+    async transferToAgent(keyId, send) {
+        if (!this.isUnlocked || String(this.activeKeyId) !== String(keyId)) throw new Error('Unlock the existing signing key before moving it.');
+        const secret = this.module.HEAPU8.slice(this.skPtr, this.skPtr + this.SK_LEN);
+        try {
+            return await send({ public_key: btoa(String.fromCharCode(...this.pk)),
+                                secret_key: btoa(String.fromCharCode(...secret)) });
+        } finally {
+            secret.fill(0);
+            this.lock();
+        }
     }
 
     /**
@@ -765,6 +780,12 @@ document.addEventListener('DOMContentLoaded', () => {
  */
 async function requirePqcUnlock() {
     if (window.ENABLE_PQC_FEATURES === false) return true;
+    const activeResponse = await fetch('/api/pki/keys/active_key/');
+    if (activeResponse.ok && (await activeResponse.json()).native_device_id) {
+        pqcManager.lock();
+        throw new Error('Your signing key is managed by Crypto Agent. Connect the agent instead of creating another key.');
+    }
+    if (!activeResponse.ok && activeResponse.status !== 404) throw new Error('Could not check your signing key. Sign in again and retry.');
     if (pqcManager.isUnlocked) return true;
     
     const hasSetup = await pqcManager.hasKeySetup();

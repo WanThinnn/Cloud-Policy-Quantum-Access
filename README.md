@@ -20,7 +20,7 @@ See more demo images in `img/`.
 
 ### Key Features
 
-- **Hybrid PQ-CP-ABE Encryption**: Native cryptography and the Vault plugin are built together from the latest [Hybrid-PQ-CP-ABE-Library source](https://github.com/WanThinnn/Hybrid-PQ-CP-ABE-Library).
+- **Hybrid PQ-CP-ABE**: Native cryptography and the Vault plugin are built together from the latest [Hybrid-PQ-CP-ABE SDK](https://wanthinnn.github.io/pq-cp-abe/).
 - **HashiCorp Vault Integration (Envelope Encryption)**: Enterprise-grade key management. Vault secures the CP-ABE Master Keys and dynamically wraps per-file Data Encryption Keys (DEK), ensuring keys are never leaked to the disk.
 - **Multi-Storage Backend Integration**: Seamlessly supports **Supabase Storage**, **AWS S3 / MinIO**, **Google Cloud Storage (GCS)**, and **Local File System** for hosting encrypted files, alongside **Supabase PostgreSQL** or **Local PostgreSQL** (with Smart SSL Bypass) for high-performance metadata management. Smart auto-bucket creation ensures bullet-proof reliability across environments.
 - **Multi-Layer Security**: Combines **HashiCorp Vault**, **CP-ABE AC17**, and **AES-GCM-256** (Mathematical Cryptography) with **Casbin ABAC** (Application-level Access Control) for defense-in-depth.

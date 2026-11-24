@@ -86,6 +86,7 @@ def manage_keys_page(request):
                 'safari_bundled': package.get('safari_bundled', False),
                 'target': target,
                 'is_macos': target.startswith('macos-'),
+                'is_linux': target.startswith('linux-'),
                 'url': reverse('crypto_agent_download', args=[target]),
             }
             for target, package in catalog.items()
@@ -105,8 +106,12 @@ def crypto_agent_download(request, target):
     if package is None:
         raise Http404()
     try:
-        stream = package['path'].open('rb')
-    except OSError:
+        if 'path' in package:
+            stream = package['path'].open('rb')
+        else:
+            from ..services.agent_releases import open_package
+            stream = open_package(package)
+    except (OSError, ValueError):
         raise Http404() from None
     try:
         digest = hashlib.sha256()

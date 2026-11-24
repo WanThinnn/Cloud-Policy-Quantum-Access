@@ -1,26 +1,68 @@
-name: Build Crypto Agent installers
+name: Build and release Crypto Agent
 
 on:
+  push:
+    tags: ['crypto-agent-v*']
   workflow_dispatch:
     inputs:
-      origin:
-        description: CPQA HTTPS origin
-        required: true
-        type: string
       upstream_tag:
-        description: Upstream release tag (blank selects the latest release)
+        description: Upstream SDK tag (blank resolves the latest release once for every platform)
         required: false
         type: string
+      publish:
+        description: Publish verified installers to GitHub Releases
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
-env:
-  CPQA_ORIGIN: ${{ inputs.origin }}
-  CPQA_UPSTREAM_TAG: ${{ inputs.upstream_tag }}
+concurrency:
+  group: crypto-agent-release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
+  prepare:
+    runs-on: ubuntu-22.04
+    outputs:
+      upstream_tag: ${{ steps.metadata.outputs.upstream_tag }}
+      release_tag: ${{ steps.metadata.outputs.release_tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Resolve one upstream SDK and agent version
+        id: metadata
+        env:
+          REQUESTED_UPSTREAM: ${{ inputs.upstream_tag }}
+        shell: python
+        run: |
+          import json, os, re, tomllib, urllib.request
+          from pathlib import Path
+          version = tomllib.loads(Path('src/crypto_agent/Cargo.toml').read_text())['package']['version']
+          if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version):
+              raise SystemExit('Invalid agent version')
+          tag = 'crypto-agent-v' + version
+          if os.environ['GITHUB_REF_TYPE'] == 'tag' and os.environ['GITHUB_REF_NAME'] != tag:
+              raise SystemExit('Git tag must match Cargo.toml version')
+          upstream = os.environ.get('REQUESTED_UPSTREAM', '')
+          if not upstream:
+              request = urllib.request.Request('https://api.github.com/repos/WanThinnn/Hybrid-PQ-CP-ABE/releases/latest',
+                                               headers={'User-Agent': 'CPQA-Crypto-Agent'})
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  upstream = json.load(response)['tag_name']
+          if not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', upstream):
+              raise SystemExit('Invalid upstream release tag')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write(f'upstream_tag={upstream}\nrelease_tag={tag}\n')
+      - name: Test release integrity checks
+        run: python -m unittest discover -s tests -p test_agent_distribution.py -v
+
   build:
+    needs: prepare
     strategy:
       fail-fast: false
       matrix:
@@ -34,6 +76,9 @@ jobs:
           - runner: macos-15
             target: macos-arm64
     runs-on: ${{ matrix.runner }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '13.0'
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,24 +88,71 @@ jobs:
           python-version: '3.12'
       - name: Select Rust toolchain
         run: rustup default 1.89.0
-      - name: Verify extension message authorization
-        run: node --test src/crypto_agent/extension/background.test.mjs src/crypto_agent/extension/safari-content.test.mjs
-      - name: Build agent and installer
+      - name: Install Linux services
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y gnome-keyring
+          sudo bash src/crypto_agent/install/install-linux-policy.sh
+      - name: Test OS adapters and real credential storage
+        run: |
+          cargo test --locked --manifest-path src/crypto_agent/Cargo.toml --all-targets
+          python src/crypto_agent/test_os_keyring.py
+      - name: Test extension message authorization
+        run: node --test tests/test_pqc_passkey.js src/crypto_agent/extension/background.test.mjs src/crypto_agent/extension/safari-content.test.mjs
+      - name: Build universal installer
+        env:
+          UPSTREAM_TAG: ${{ needs.prepare.outputs.upstream_tag }}
         shell: python
         run: |
-          import os
-          import subprocess
-          import sys
-          subprocess.run([
-              sys.executable, "src/crypto_agent/package_agent.py",
-              "--origin", os.environ["CPQA_ORIGIN"],
-              "--ref", os.environ["CPQA_UPSTREAM_TAG"],
-              "--output-dir", "src/crypto_agent/target/distribution",
-          ], check=True)
-      - name: Verify native messaging, denied requests and upstream ML-DSA
-        run: python src/crypto_agent/test_packaged_agent.py src/crypto_agent/target/distribution ${{ matrix.target }}
+          import os, subprocess, sys
+          subprocess.run([sys.executable, 'src/crypto_agent/package_agent.py', '--universal',
+                          '--ref', os.environ['UPSTREAM_TAG'],
+                          '--output-dir', 'src/crypto_agent/target/distribution'], check=True)
+      - name: Verify packaged Native Messaging and upstream ML-DSA
+        run: python src/crypto_agent/src/test/test_packaged_agent.py src/crypto_agent/target/distribution ${{ matrix.target }}
       - uses: actions/upload-artifact@v4
         with:
           name: crypto-agent-${{ matrix.target }}
           path: src/crypto_agent/target/distribution
           if-no-files-found: error
+
+  publish:
+    needs: [prepare, build]
+    if: github.event_name == 'push' || inputs.publish
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: crypto-agent-*
+          path: agent-artifacts
+      - name: Verify and merge all platform catalogs
+        run: python src/crypto_agent/merge_release.py --input agent-artifacts --output agent-release
+      - name: Publish complete release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo 'Release already exists; publish a new agent version instead of replacing installers.' >&2
+            exit 1
+          fi
+          cat > agent-release-notes.md <<'NOTES'
+          Prebuilt CPQA Crypto Agent for Windows x64, Linux x64, macOS Intel and Apple silicon.
+          Enable NATIVE_SIGNING_ENABLED on your CPQA server, open Security Keys, and use the installation command shown for your domain.
+          The same installer works across deployments. Setup binds it to the configured HTTPS origin.
+          NOTES
+          gh release create "$RELEASE_TAG" agent-release/* --target "$GITHUB_SHA" --draft \
+            --title "CPQA Crypto Agent $RELEASE_TAG" --notes-file agent-release-notes.md --latest=false
+          gh release edit "$RELEASE_TAG" --draft=false --latest=false

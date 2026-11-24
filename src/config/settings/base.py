@@ -213,8 +213,11 @@ VAULT_ABE_INTERNAL_DECRYPT = os.environ.get('VAULT_ABE_INTERNAL_DECRYPT', 'False
 NATIVE_SIGNING_ENABLED = os.environ.get('NATIVE_SIGNING_ENABLED', 'false').lower() == 'true'
 NATIVE_SIGNING_REQUIRED = os.environ.get('NATIVE_SIGNING_REQUIRED', 'false').lower() == 'true'
 CRYPTO_AGENT_PACKAGE_DIR = os.environ.get('CRYPTO_AGENT_PACKAGE_DIR', '/config/crypto-agent')
-CRYPTO_AGENT_ORIGIN = os.environ.get('CRYPTO_AGENT_ORIGIN', '')
-CRYPTO_AGENT_MIN_VERSION = os.environ.get('CRYPTO_AGENT_MIN_VERSION', '0.2.0')
+CRYPTO_AGENT_ORIGIN = (os.environ.get('CRYPTO_AGENT_ORIGIN')
+                       or os.environ.get('WEBAUTHN_ORIGIN', 'https://cloudsafe.cyberfortress.local'))
+CRYPTO_AGENT_GITHUB_REPOSITORY = os.environ.get('CRYPTO_AGENT_GITHUB_REPOSITORY', 'WanThinnn/Cloud-Policy-Quantum-Access')
+CRYPTO_AGENT_RELEASE_TAG = os.environ.get('CRYPTO_AGENT_RELEASE_TAG', 'crypto-agent-v0.4.0')
+CRYPTO_AGENT_MIN_VERSION = os.environ.get('CRYPTO_AGENT_MIN_VERSION', '0.4.0')
 CRYPTO_AGENT_CHROME_EXTENSION_ID = os.environ.get('CRYPTO_AGENT_CHROME_EXTENSION_ID', '')
 CRYPTO_AGENT_EDGE_EXTENSION_ID = os.environ.get('CRYPTO_AGENT_EDGE_EXTENSION_ID', '')
 CPABE_SCHEME = os.environ.get('CPABE_SCHEME', 'ac17')

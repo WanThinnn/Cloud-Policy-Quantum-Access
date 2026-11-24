@@ -19,12 +19,13 @@ test('Safari relays the configured HTTPS top-level page through a dedicated mess
         listener({ data, origin, source: window, ports: structuredClone(ports, { transfer: ports }) });
     };
     const operations = [];
+    let verificationError = null;
     const runtime = {
         sendMessage(request, reply) {
             operations.push(request.command.operation);
             reply({ ok: true, result: request.command.operation === 'probe_extension' ? { protocol } : {
-                protocol, version: '0.3.1', user_verification: 'per_operation',
-                verification_error: 'os_verification_unsupported',
+                protocol, version: '0.4.0', user_verification: 'per_operation',
+                verification_error: verificationError,
                 operations: ['enroll_signing_key', 'sign_document'],
             } });
         },
@@ -44,13 +45,19 @@ test('Safari relays the configured HTTPS top-level page through a dedicated mess
         window, MessageChannel, setTimeout, clearTimeout,
         navigator: { userAgent: 'Mozilla/5.0 (Macintosh) Version/18.0 Safari/605.1.15',
             vendor: 'Apple Computer, Inc.', maxTouchPoints: 0 },
-        document: { getElementById: () => ({ textContent: JSON.stringify({
+        document: { cookie: '', getElementById: () => ({ textContent: JSON.stringify({
             userId: 1, minVersion: '0.3.0', safariBundled: true,
         }) }) },
         localStorage: { getItem: () => null },
+        fetch: async () => ({ ok: false, status: 404 }),
     });
-    await assert.rejects(window.cpqaCryptoAgent.inspect(), { code: 'os_verification_unsupported' });
+    assert.equal((await window.cpqaCryptoAgent.inspect()).state, 'enrollment_required');
     assert.deepEqual(operations, ['probe_extension', 'get_capabilities']);
+    for (const error of ['os_verification_cancelled', 'os_verification_unavailable', 'os_verification_setup_required']) {
+        verificationError = error;
+        await assert.rejects(window.cpqaCryptoAgent.inspect(), { code: error });
+        assert.ok(window.cpqaCryptoAgent.verificationMessage(error));
+    }
 });
 
 test('Safari content relay refuses an iframe and an unrelated deployment', () => {

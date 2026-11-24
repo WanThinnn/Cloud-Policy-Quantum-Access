@@ -1,0 +1,58 @@
+name: Check Crypto Agent platforms
+
+on:
+  pull_request:
+    paths:
+      - 'src/crypto_agent/**'
+      - 'src/crypto_access/services/agent_releases.py'
+      - 'tests/test_agent_distribution.py'
+      - '.github/workflows/crypto-agent*.yml'
+  push:
+    paths:
+      - 'src/crypto_agent/**'
+      - 'src/crypto_access/services/agent_releases.py'
+      - 'tests/test_agent_distribution.py'
+      - '.github/workflows/crypto-agent*.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  platform:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-22.04, macos-15-intel, macos-15]
+    runs-on: ${{ matrix.os }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '13.0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Select Rust toolchain
+        run: rustup default 1.89.0
+      - name: Install Linux services
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y gnome-keyring
+          sudo bash src/crypto_agent/install/install-linux-policy.sh
+      - name: Test adapters and native message framing
+        run: cargo test --locked --manifest-path src/crypto_agent/Cargo.toml --all-targets
+      - name: Test actual OS credential storage
+        run: python src/crypto_agent/test_os_keyring.py
+      - name: Check Linux authority policy
+        if: runner.os == 'Linux'
+        run: cargo test --locked --manifest-path src/crypto_agent/Cargo.toml --lib installed_polkit_requires_a_fresh_challenge -- --ignored
+      - name: Link Safari bridge with LocalAuthentication
+        if: runner.os == 'macOS'
+        run: cargo rustc --locked --manifest-path src/crypto_agent/Cargo.toml --lib --crate-type cdylib
+      - name: Test browser message authorization
+        run: node --test tests/test_pqc_passkey.js src/crypto_agent/extension/background.test.mjs src/crypto_agent/extension/safari-content.test.mjs
+      - name: Test release catalog and package integrity
+        run: python -m unittest discover -s tests -p test_agent_distribution.py -v

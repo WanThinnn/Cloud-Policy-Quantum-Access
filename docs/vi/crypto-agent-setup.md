@@ -1,131 +1,109 @@
 # Cài đặt Crypto Agent
 
-Mở **Manage Security Keys**, rồi chọn **Check Crypto Agent**. Làm theo bước
-web hiển thị cho trình duyệt hoặc thiết bị. Danh sách chỉ hiện bộ cài quản trị
-viên đã phát hành. Nếu web gợi ý một gói, kiểm tra kiến trúc máy trước khi tải.
-Nếu nút kiểm tra bị vô hiệu hóa, quản trị viên cần bật Crypto Agent cho môi trường này.
+## Bật download trên server CPQA
 
-1. Đăng nhập CPQA và vào **Security Keys → Download Crypto Agent**. Tải ZIP
-   đúng hệ điều hành, đối chiếu SHA-256 rồi giải nén. ZIP chứa agent, extension
-   và hướng dẫn tiếng Anh `SETUP.md`.
-2. Chạy setup một lần từ thư mục đã giải nén bằng tài khoản dùng trình duyệt.
-   Trên Windows chạy `powershell -NoProfile -File .\setup.ps1`. Trên macOS và
-   Linux chạy `bash ./setup.sh`. Script tự chọn thư mục cài.
-3. Bật extension theo hướng dẫn cho trình duyệt bên dưới.
-4. Quay lại CPQA và chọn **Check Crypto Agent**. Khi nền tảng cho phép đăng
-   ký, chọn **Register signing device**. Mỗi hồ sơ có tham chiếu đăng ký riêng.
+Đặt `NATIVE_SIGNING_ENABLED=true` trong `.env` triển khai. Origin lấy từ
+`CRYPTO_AGENT_ORIGIN`; nếu trống thì dùng `WEBAUTHN_ORIGIN`. Mặc định thử nghiệm
+là `https://cloudsafe.cyberfortress.local`. Dùng HTTPS origin chuẩn, không có
+path hoặc dấu `/` cuối, không ghi port mặc định 443.
 
-### Bật extension Chromium
+Server dùng GitHub Release được pin, không cần build Rust tại máy triển khai:
 
-1. Mở trang Extensions. Chrome và Chromium dùng `chrome://extensions`, Edge
-   dùng `edge://extensions`, Brave dùng `brave://extensions`, Vivaldi dùng
-   `vivaldi://extensions`.
-2. Bật **Developer mode**, chọn **Load unpacked**, rồi chọn thư mục cục bộ
-   `extension` mà setup in ra. Tải lại CPQA. Có thể xóa thư mục ZIP đã giải nén
-   sau khi cài.
-
-Setup đăng ký native host theo vị trí hồ sơ mặc định. Trình duyệt Chromium
-tùy biến hoặc thiết bị được quản lý có thể cần quản trị viên cho phép Native
-Messaging và extension dạng unpacked. Tuân thủ chính sách chạy script và
-extension của thiết bị.
-
-### Bật extension Safari trên macOS
-
-Setup cài ứng dụng vào `~/Applications` và mở một lần. Nếu macOS yêu cầu
-phê duyệt, mở ứng dụng từ Finder và làm theo hộp thoại của hệ thống.
-Vào **Safari → Settings → Advanced**, bật **Show features for web developers**.
-Trong **Developer**, chọn **Allow unsigned extensions**. Trong **Extensions**,
-bật **CPQA Crypto Agent**, cấp quyền cho trang CPQA rồi tải lại. Gói Safari
-dùng chế độ thử cục bộ của Apple.
-
-Gói macOS và Linux hỗ trợ kiểm tra kết nối. Hai nền tảng này hiện từ chối đăng
-ký và ký native cho tới khi có cơ chế bảo vệ khóa và xác minh người dùng.
-
-## Phát hành bộ cài
-
-Chạy workflow thủ công **Build Crypto Agent installers** với HTTPS origin của
-CPQA. Workflow tạo một ZIP trọn bộ và mục catalog cho Windows x64, Linux x64,
-Mac Intel và Apple silicon. ZIP Mac có Safari và Chromium. Không cần tài
-khoản Apple hoặc ID extension. Build suy ra ID Chromium ổn định từ public key
-đi kèm mã nguồn.
-
-Sau khi workflow có trên GitHub, chạy từ CLI trên máy local. Đặt các biến shell
-theo nhánh build và origin CPQA.
-
-```powershell
-rtk gh workflow run crypto-agent.yml --ref $releaseBranch -f "origin=$cpqaOrigin"
-rtk gh run list --workflow crypto-agent.yml
-rtk gh run watch $runId --exit-status
-rtk gh run download $runId --pattern 'crypto-agent-*' --dir agent-artifacts
+```dotenv
+NATIVE_SIGNING_ENABLED=true
+NATIVE_SIGNING_REQUIRED=false
+CRYPTO_AGENT_GITHUB_REPOSITORY=WanThinnn/Cloud-Policy-Quantum-Access
+CRYPTO_AGENT_RELEASE_TAG=crypto-agent-v0.4.0
+CRYPTO_AGENT_ORIGIN=
 ```
 
-Bỏ `upstream_tag` để lấy release upstream hiện tại, hoặc truyền
-`-f upstream_tag=v6.0.0` để dùng cùng
-tag trên mọi runner. Khi build từ mã nguồn upstream tại máy local, dùng
-`package_agent.py` với `--source source --ref` và các dependency build
-của thư viện.
+Áp dụng Django migration và nạp lại web worker sau khi cập nhật server. Release
+đầu tiên cần được CI của repository phát hành trước. Trang Security Keys đọc
+catalog đã xác minh và tải bộ cài build sẵn. Server kiểm tra digest GitHub asset,
+digest catalog, SHA-256 và kích thước bộ cài trước khi trả file. Metadata cache
+một giờ; lỗi tải được thử lại sau một phút. Release public không cần GitHub token.
 
-Để build pilot Windows ở local, chạy trong x64 Visual Studio developer shell
-có Python và Rust.
+Nếu `CRYPTO_AGENT_PACKAGE_DIR` có `manifest.json` local thì catalog đó được ưu
+tiên để hỗ trợ phân phối offline/do operator quản lý. Chủ động bỏ override này
+khi chuyển sang GitHub; CPQA không tự thay catalog local của operator.
 
-```powershell
-rtk python src/crypto_agent/package_agent.py --origin $cpqaOrigin --ref v6.0.0 --output-dir src/crypto_agent/target/distribution
-```
+## Cài trên thiết bị
 
-Với một nền tảng, chép bộ cài và `manifest.json` vào `config/crypto-agent/`
-trên máy chủ CPQA. Với nhiều nền tảng, gộp thành một manifest có
-`revision: 1` và một mục trong `packages` cho mỗi nền tảng. Đưa bộ cài theo
-version lên trước, sau đó thay catalog. Compose mặc định cho Django đọc thư
-mục này tại `/config/crypto-agent`. Chỉ cấp quyền ghi cho operator phát hành.
+1. Đăng nhập và mở **Security Keys**. Thanh agent gọn gợi ý OS; chọn nền tảng
+   khác khi cần rồi bấm **Download**.
+2. Giải nén toàn bộ ZIP. Mở **Setup & version**, chạy lệnh dành cho domain của
+   đơn vị. Binary GitHub dùng chung cho các domain; setup ghi origin chính xác
+   vào cấu hình cục bộ.
+3. Linux cần chạy `sudo bash ./install-linux-policy.sh` một lần trước. Chạy
+   setup thường và browser bằng user, không dùng sudo.
+4. Bật extension, quay lại CPQA và bấm **Check agent**.
 
-Trong môi trường deploy, đặt `CRYPTO_AGENT_ORIGIN` trùng với origin lúc đóng
-gói. CPQA đọc ID Chromium và trạng thái có Safari từ catalog đã phát hành.
-Đặt `CRYPTO_AGENT_MIN_VERSION` là version
-tối thiểu tương thích. Áp dụng Django migration, tạo lại container web với
-`NATIVE_SIGNING_ENABLED=true` và kiểm tra luồng setup bằng tài khoản pilot.
-Giữ `NATIVE_SIGNING_REQUIRED=false` cho đến khi đã kiểm tra phân phối và
-đăng ký thiết bị cho người dùng.
-
-### Cài Edge lần đầu trên máy pilot Windows
-
-1. Chạy `setup.ps1` từ gói agent đã giải nén để cài agent và đăng ký Native
-   Messaging cho tài khoản Windows hiện tại.
-2. Trong hồ sơ Edge dùng để đăng nhập CPQA, mở `edge://extensions`, bật
-   **Developer mode**, chọn **Load unpacked** rồi chọn
-   `%LOCALAPPDATA%\CPQA\Crypto Agent\extension`.
-3. Tải lại **Manage Security Keys**. Bấm **Check Crypto Agent**,
-   **Register signing device**, xác minh bằng Windows Hello rồi kiểm tra
-   trạng thái thiết bị trên web.
-
-Khi ký bắt buộc đang tắt, tài khoản chưa đăng ký agent trên hồ sơ trình duyệt
-này tiếp tục dùng luồng ký hiện tại. Sau khi đăng ký, upload trong hồ sơ đó
-sử dụng Crypto Agent.
-
-Môi trường local `https://cloudsafe.cyberfortress.local` dùng upstream release
-`v6.0.0`. Build tự dùng lại ID Chromium của bản pilot Windows. Chạy từ x64
-Visual Studio developer shell tại root repo.
+Ví dụ cho domain của đơn vị:
 
 ```powershell
-rtk python src/crypto_agent/package_agent.py --origin https://cloudsafe.cyberfortress.local --ref v6.0.0 --output-dir src/crypto_agent/target/windows-pilot-next
+powershell -NoProfile -File .\setup.ps1 -Origin https://files.company.example
 ```
 
-Sau khi chép gói mới cùng catalog vào `config/crypto-agent/`, có thể nạp lại
-biến môi trường local bằng `rtk docker compose --project-directory . -f
-docker/docker-compose.yml up -d --no-deps --force-recreate web`.
+```sh
+bash ./setup.sh --origin https://files.company.example
+```
 
-Áp dụng quy trình ký và phân phối phần mềm của doanh nghiệp. Gói macOS dùng
-chữ ký ad hoc cho thử nghiệm cục bộ. Chữ ký
-tài liệu dùng ML-DSA-87 của upstream. Bản pilot Windows dùng AES-256-GCM để
-bảo vệ private key. Yêu cầu ký có thời hạn và ràng
-buộc hash của file upload với thiết bị đã đăng ký. Thiết bị lưu khóa ML-DSA
-dưới dạng mã hóa và giữ khóa bọc trong kho credential của hệ điều hành.
-Từ agent 0.2.0, Windows 11 yêu cầu Windows Hello khi đăng ký và ở mỗi lần
-ký. Đưa cửa sổ Edge hoặc Chrome lên trước khi thao tác. Windows chọn PIN,
-vân tay hoặc khuôn mặt theo cấu hình máy. Nếu hủy hoặc hết hạn, thao tác dừng.
-macOS và Linux cần cơ chế xác minh riêng trước khi có thể đăng ký hoặc ký.
-Giao diện web hiển thị thông tin tài liệu, còn hộp thoại Windows Hello xác
-minh người dùng. Khóa bọc hiện dùng kho credential của hệ điều hành.
+Windows/Linux lưu binding cạnh runtime đã cài. macOS lưu ở
+`~/Library/Application Support/CPQA/Crypto Agent/site.json`, ngoài app bundle
+đã ký. Extension dùng chung chuyển tiếp HTTPS request với caller origin do
+browser cung cấp. Native agent từ chối origin khác binding đã cài trước khi
+load crypto hoặc yêu cầu OS xác minh. Trang web không chọn được caller origin.
 
-[Chrome Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging)
-· [Microsoft Edge Native Messaging](https://learn.microsoft.com/en-us/microsoft-edge/extensions/developer-guide/native-messaging)
-· [Thử nghiệm Safari Web Extension cục bộ](https://developer.apple.com/documentation/safariservices/building-and-testing-a-safari-web-extension)
+### Extension browser
+
+Chrome/Edge/Brave/Chromium: mở Extensions, bật **Developer mode**, chọn **Load
+unpacked** rồi chọn thư mục `extension` đã cài mà setup in ra. Dùng thư mục đã
+cài, không dùng thư mục ZIP vừa giải nén. Browser được quản lý cần chính sách
+extension và Native Messaging của tổ chức.
+
+Safari: setup cài app vào `~/Applications` và mở một lần. Trong developer
+settings bật unsigned extensions, sau đó bật CPQA và cấp quyền cho site CPQA
+của mình. Gói ad hoc đi kèm dùng thử cục bộ; phát hành tổ chức dùng quy trình
+ký phần mềm của đơn vị.
+
+## Một khóa ký đang hoạt động
+
+Khóa active trên server quyết định phương thức ký giữa các hồ sơ browser.
+Khóa agent hiện có không dẫn đến tạo thêm khóa ký bằng passkey. Passkey đăng
+nhập là thành phần riêng với khóa ký tài liệu.
+
+Với khóa ký trong browser, **Switch to Crypto Agent** có hai lựa chọn:
+
+- **Create a new key in agent (khuyên dùng):** agent sinh khóa mới. Chỉ khi
+  proof và cấp chứng thư thành công, transaction mới retire khóa cũ và kích
+  hoạt khóa mới. Public history được giữ.
+- **Keep my existing key:** mở bằng passkey/recovery rồi gửi nguyên private
+  key qua Native Messaging cục bộ. Agent kiểm tra cặp khóa, yêu cầu OS xác
+  minh và lưu khóa mã hóa. Backend chỉ nhận public proof; giữ nguyên key ID,
+  chứng thư và recovery blob mã hóa. Browser xóa các buffer ký do nó quản lý
+  sau thao tác.
+
+Khóa native mới giữ private material ngoài browser. Lựa chọn giữ khóa bảo toàn
+lịch sử từng dùng khóa trong browser. Cả hai không xóa public record cần để
+kiểm chứng chữ ký cũ. Khóa retired/revoked không ký upload mới qua CPQA.
+Migration `0034` giữ khóa active cũ nhất khi dọn bản trùng và retire các public
+record active còn lại.
+
+Mỗi lần đăng ký, chuyển khóa và ký đều cần OS xác minh: Windows Hello,
+LocalAuthentication trên macOS hoặc polkit trên Linux. Linux cần authentication
+agent của desktop và Secret Service keyring đã mở khóa. Xem
+[xác thực nền tảng](crypto-agent-platform-authentication.md).
+
+## Build và phát hành một lần trên GitHub
+
+Workflow **Build and release Crypto Agent** build Windows x64, Linux x64,
+Mac Intel và Mac Apple silicon; chạy test nền tảng/package rồi phát hành đủ
+bốn ZIP cùng `crypto-agent-manifest.json` và `SHA256SUMS`.
+
+Push tag khớp version trong `Cargo.toml` của agent (`crypto-agent-v0.4.0`),
+hoặc chạy workflow thủ công với `publish=true`. Có thể pin SDK qua
+`upstream_tag`; nếu bỏ trống, CI resolve một release chung cho mọi runner.
+Không cần nhập domain. Chỉ publish khi mọi nền tảng thành công; không ghi đè
+release đã có. `--latest=false` tách kênh agent với release ứng dụng.
+
+Developer vẫn có thể [build từ upstream source](crypto-agent-upstream.md).

@@ -49,3 +49,26 @@ for (const safari of [false, true]) {
         assert.equal(messages[0].message.command.operation, request.command.operation);
     });
 }
+
+for (const safari of [false, true]) {
+    test(`${safari ? 'Safari' : 'Chromium'} universal extension forwards the browser origin, never a page-supplied origin`, () => {
+        let listener;
+        const forwarded = [];
+        const runtime = {
+            id: 'extension-under-test',
+            [safari ? 'onMessage' : 'onMessageExternal']: { addListener: callback => { listener = callback; } },
+            sendNativeMessage(host, message, reply) { forwarded.push(message); reply({ ok: false, code: 'unsupported_protocol_or_origin' }); },
+        };
+        runInNewContext(script, { origin: '', safari, URL, [safari ? 'browser' : 'chrome']: { runtime } });
+        const tenant = 'https://tenant.example:8443';
+        const sender = { url: tenant + '/keys/', origin: tenant, frameId: 0, id: runtime.id };
+        listener({ ...request, origin: 'https://forged.example' }, sender,
+            response => assert.equal(response.code, 'unsupported_protocol_or_origin'));
+        assert.equal(forwarded[0].origin, tenant);
+        for (const bad of [{ ...sender, origin: 'https://forged.example' }, { ...sender, frameId: 1 },
+                           { ...sender, url: 'http://tenant.example/keys/', origin: 'http://tenant.example' }]) {
+            assert.equal(listener(request, bad, () => assert.fail('Unauthorized frame received a reply')), false);
+        }
+        assert.equal(forwarded.length, 1);
+    });
+}

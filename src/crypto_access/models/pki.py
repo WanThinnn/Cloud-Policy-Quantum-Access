@@ -17,6 +17,7 @@ class UserPublicKey(BaseModel):
         ('active', 'Active'),
         ('revoked', 'Revoked'),
         ('expired', 'Expired'),
+        ('retired', 'Retired (verification only)'),
     ]
 
     user = models.ForeignKey(
@@ -75,6 +76,10 @@ class UserPublicKey(BaseModel):
         verbose_name = 'User PQC Public Key'
         verbose_name_plural = 'User PQC Public Keys'
         ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(fields=['user'], condition=models.Q(status='active'),
+                                    name='one_active_signing_key_per_user'),
+        ]
 
     def __str__(self):
         return f"{self.user.username} - {self.status} ({self.created_at.strftime('%Y-%m-%d')})"

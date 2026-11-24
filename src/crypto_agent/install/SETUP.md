@@ -4,6 +4,7 @@
 2. Open a terminal in that folder and run setup once as your normal user.
    - Windows PowerShell: `powershell -NoProfile -File .\setup.ps1`
    - macOS or Linux: `bash ./setup.sh`
+   - On Linux, first run `sudo bash ./install-linux-policy.sh` once to install the system action.
 3. Enable the extension in the browser profile you use for CPQA.
 4. Sign in to CPQA, open **Security Keys**, and choose **Check Crypto Agent**.
 
@@ -33,3 +34,21 @@ a different native host location or restrict access to desktop native hosts.
 Setup opens the installed app once to register the extension. If macOS asks you
 to approve the app, open it from `~/Applications` and follow the system prompt.
 Use this Safari package for local testing.
+
+## System verification
+
+Every registration and signature requires a fresh OS verification:
+
+- Windows: Windows Hello. Keep the Chrome or Edge window in front.
+- macOS: Touch ID, Apple Watch, or the account password through LocalAuthentication.
+- Linux: the account's authentication method through polkit. The desktop needs a
+  running polkit authentication agent and a Secret Service provider such as GNOME
+  Keyring. Ubuntu Desktop supplies these services in the graphical login session.
+
+On Ubuntu installations without these services, an administrator can install
+`polkitd`, `policykit-1-gnome`, and `gnome-keyring`. Start the authentication agent
+in the graphical login session and unlock the user's keyring there. Run agent
+setup as the browser user. Do not run the browser or agent as root.
+
+Cancelling, failing, or timing out verification stops the operation. The Linux
+action uses `auth_self` without retaining authorization between operations.

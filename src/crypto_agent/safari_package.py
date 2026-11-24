@@ -56,6 +56,11 @@ def build_safari_app(work, bundle, javascript, target, config):
     descriptor = plistlib.loads((extension_contents / "Info.plist").read_bytes())
     if descriptor["NSExtension"]["NSExtensionPointIdentifier"] != "com.apple.Safari.web-extension":
         raise ValueError("The macOS app does not contain a Safari Web Extension.")
+    # Both entry points use LocalAuthentication, with fresh verification per request.
+    for info in (app_contents / "Info.plist", extension_contents / "Info.plist"):
+        metadata = plistlib.loads(info.read_bytes())
+        metadata["NSFaceIDUsageDescription"] = "Verify your identity to register this device and sign CPQA documents."
+        info.write_bytes(plistlib.dumps(metadata))
     installed_config = bundle / "runtime" / "crypto-agent.json"
     shutil.copy2(installed_config, extension_contents / "Resources" / installed_config.name)
 

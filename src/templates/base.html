@@ -36,7 +36,7 @@
       window.ENABLE_PQC_FEATURES = {{ ENABLE_PQC_FEATURES|yesno:"true,false" }};
       window.ROOT_CA_PUBLIC_KEY = "{{ ROOT_CA_PUBLIC_KEY|escapejs }}";
     </script>
-    {% tailwind_css %} 
+    {% tailwind_css v="20261124-agent-ui-2" %}
     {% block extra_css %}{% endblock %}
 </head>
 <body class="bg-gray-50 dark:bg-gray-900 min-h-screen flex flex-col font-sans text-gray-900 dark:text-gray-100 antialiased transition-colors duration-200">

@@ -2,6 +2,8 @@
 PKI Serializers
 """
 from rest_framework import serializers
+from django.contrib.auth import get_user_model
+from django.db import transaction, IntegrityError
 from ..models import UserPublicKey
 
 
@@ -18,6 +20,8 @@ class UserPublicKeySerializer(serializers.ModelSerializer):
         read_only_fields = ['user', 'status', 'ca_signature', 'created_at', 'updated_at', 'native_device_id']
 
     def validate(self, attrs):
+        if self.instance and attrs.get('pqc_public_key', self.instance.pqc_public_key) != self.instance.pqc_public_key:
+            raise serializers.ValidationError('The public key of an existing signing identity cannot be replaced.')
         if self.instance and self.instance.native_device_id:
             raise serializers.ValidationError('Native signing keys can only be revoked.')
         primary_field = 'encrypted_pqc_sk_primary'
@@ -36,6 +40,7 @@ class UserPublicKeySerializer(serializers.ModelSerializer):
             instance.save(update_fields=[*validated_data, 'updated_at'])
         return instance
 
+    @transaction.atomic
     def create(self, validated_data):
         from ..services.pki_service import PKIService
         from django.utils import timezone
@@ -43,10 +48,9 @@ class UserPublicKeySerializer(serializers.ModelSerializer):
         # Set the user to the current request user
         user = self.context['request'].user
         validated_data['user'] = user
-        
-        # We could potentially revoke all other keys for this user, 
-        # or just allow multiple active keys per user. 
-        # For now, allow multiple, but let's say the newest one is primary.
+        get_user_model().objects.select_for_update().get(pk=user.pk)
+        if UserPublicKey.objects.filter(user=user, status='active').exists():
+            raise serializers.ValidationError('You already have an active signing key. Use the transfer action to switch methods.')
         
         # Generate JSON Certificate and Sign it
         cert_payload = {
@@ -63,4 +67,8 @@ class UserPublicKeySerializer(serializers.ModelSerializer):
             # For security, we should fail the request.
             raise serializers.ValidationError(f"Failed to generate CA certificate: {str(e)}")
             
-        return super().create(validated_data)
+        try:
+            with transaction.atomic():
+                return super().create(validated_data)
+        except IntegrityError:
+            raise serializers.ValidationError('An active signing key already exists.') from None

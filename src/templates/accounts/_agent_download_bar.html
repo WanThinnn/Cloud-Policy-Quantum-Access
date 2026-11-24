@@ -1,0 +1,40 @@
+{% load static %}
+<section id="crypto-agent-setup" class="mb-6 rounded-lg bg-white p-4 shadow dark:bg-gray-800" aria-label="Crypto Agent download">
+    <div id="crypto-agent-downloads" data-bundled-setup="{{ bundled_agent_setup|yesno:'true,false' }}" class="flex flex-wrap items-center gap-3 text-sm">
+        <div class="min-w-0 flex-1"><h2 class="font-semibold text-gray-900 dark:text-white">Crypto Agent</h2><p class="text-xs text-gray-500">Download once to sign on this device.</p>
+            <p id="crypto-agent-status" role="status" class="mt-1 text-xs text-gray-500">{% if crypto_agent %}Check the connection after installing.{% else %}Crypto Agent is disabled for this deployment.{% endif %}</p>
+        </div>
+        {% if crypto_agent %}
+        {% if agent_packages %}
+        <label for="agent-platform" class="sr-only">Operating system</label>
+        <select id="agent-platform" class="rounded-md border border-gray-300 bg-white px-3 py-2 text-gray-700 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200">{% for package in agent_packages %}<option value="{{ package.target }}">{{ package.label }}</option>{% endfor %}</select>
+        {% for package in agent_packages %}
+        <div data-agent-target="{{ package.target }}" {% if not forloop.first %}hidden{% endif %}>
+            <a href="{{ package.url }}" class="rounded-md bg-indigo-600 px-4 py-2 font-medium text-white hover:bg-indigo-700">Download</a>
+        </div>
+        {% endfor %}
+        <button id="agent-setup-toggle" type="button" aria-expanded="false" aria-controls="agent-setup-instructions" class="rounded-md border border-gray-300 px-3 py-2 font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700">Setup &amp; version</button>
+        {% else %}<span class="text-gray-500">No installer published.</span>{% endif %}
+        {% endif %}
+        <button id="crypto-agent-check" type="button" {% if not crypto_agent %}disabled{% endif %} class="rounded-md border border-gray-300 px-3 py-2 font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700">Check agent</button>
+        <a id="crypto-agent-extension" hidden target="_blank" rel="noopener noreferrer" class="text-indigo-600">Get extension</a>
+    </div>
+    <div id="agent-setup-instructions" hidden class="mt-4 border-t border-gray-200 pt-4 text-sm text-gray-500 dark:border-gray-700">
+        {% for package in agent_packages %}
+        <div data-agent-instructions="{{ package.target }}" {% if not forloop.first %}hidden{% endif %} class="space-y-2">
+            <p>Extract the ZIP and run setup in that folder.</p>
+            {% if package.is_linux %}<code class="block overflow-x-auto rounded bg-gray-50 p-2 text-xs dark:bg-gray-900">sudo bash ./install-linux-policy.sh</code>{% endif %}
+            <code class="block overflow-x-auto rounded bg-gray-50 p-2 text-xs dark:bg-gray-900">{{ package.install_command }}</code>
+            <p>Enable Developer mode in Chrome/Edge Extensions, then load the installed <code>extension</code> folder.</p>
+            {% if package.safari_bundled %}<p>In Safari Developer settings, allow unsigned extensions, enable CPQA, and allow this site.</p>{% endif %}
+            <p class="text-xs">Version {{ package.version }}</p>
+            <details class="text-xs"><summary class="cursor-pointer">SHA-256</summary><span class="mt-2 block break-all font-mono">{{ package.sha256 }}</span></details>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% if crypto_agent %}
+{{ crypto_agent|json_script:"crypto-agent-config" }}
+<script defer src="{% static 'js/crypto-agent.js' %}?v=9"></script>
+<script defer src="{% static 'js/crypto-agent-setup.js' %}?v=9"></script>
+{% endif %}

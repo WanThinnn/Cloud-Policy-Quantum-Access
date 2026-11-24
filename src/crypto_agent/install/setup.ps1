@@ -1,4 +1,14 @@
+param([string]$Origin = '')
 $ErrorActionPreference = 'Stop'
+if (-not $Origin) {
+    $Origin = Read-Host 'CPQA HTTPS origin [https://cloudsafe.cyberfortress.local]'
+    if (-not $Origin) { $Origin = 'https://cloudsafe.cyberfortress.local' }
+}
+$site = [uri]$Origin
+if ($Origin -cnotmatch '^https://[a-z0-9.-]+(:[1-9][0-9]{0,4})?$' -or
+    $site.GetLeftPart([UriPartial]::Authority) -cne $Origin -or $site.Port -gt 65535) {
+    throw 'Use a canonical HTTPS origin, for example https://files.company.example (without a trailing slash).'
+}
 $hostName = 'com.cpqa.crypto_agent'
 $root = Join-Path $env:LOCALAPPDATA 'CPQA\Crypto Agent'
 $extension = Join-Path $root 'extension'
@@ -43,6 +53,7 @@ foreach ($vendor in 'Google\Chrome', 'Microsoft\Edge', 'BraveSoftware\Brave-Brow
     New-Item -Path $key -Force | Out-Null
     Set-Item -LiteralPath $key -Value $manifestPath
 }
+[IO.File]::WriteAllText((Join-Path $destination 'runtime\site.json'), (@{origin=$Origin} | ConvertTo-Json))
 Write-Host 'Crypto Agent installed for this Windows account.'
 Write-Host 'Open the extensions page in your browser, enable Developer mode, and choose Load unpacked.'
 Write-Host "Select this folder: $extension"

@@ -4,6 +4,30 @@ umask 077
 package=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 host=com.cpqa.crypto_agent
 platform=$(uname -s)
+origin=''
+if [[ $# -eq 2 && $1 == --origin ]]; then
+    origin=$2
+elif [[ $# -ne 0 ]]; then
+    printf '%s\n' 'Usage: bash ./setup.sh --origin https://files.company.example' >&2
+    exit 1
+fi
+if [[ -z "$origin" ]]; then
+    read -r -p 'CPQA HTTPS origin [https://cloudsafe.cyberfortress.local]: ' origin
+    origin=${origin:-https://cloudsafe.cyberfortress.local}
+fi
+if [[ ! "$origin" =~ ^https://[a-z0-9.-]+(:[1-9][0-9]{0,4})?$ || "$origin" == *:443 ]]; then
+    printf '%s\n' 'Use a canonical HTTPS origin without a trailing slash.' >&2
+    exit 1
+fi
+authority=${origin#https://}
+if [[ "$authority" == *:* && ${authority##*:} -gt 65535 ]]; then
+    printf '%s\n' 'Invalid HTTPS port.' >&2
+    exit 1
+fi
+if [[ $EUID -eq 0 ]]; then
+    printf '%s\n' 'Run setup.sh as the browser user, without sudo.' >&2
+    exit 1
+fi
 
 case "$platform" in
     Darwin)
@@ -12,6 +36,10 @@ case "$platform" in
         browsers=("Google/Chrome" "Microsoft Edge" "BraveSoftware/Brave-Browser" "Chromium" "Vivaldi")
         ;;
     Linux)
+        if [[ ! -f /usr/share/polkit-1/actions/com.cpqa.crypto-agent.policy ]]; then
+            printf '%s\n' 'Install the system authentication policy once: sudo bash ./install-linux-policy.sh' >&2
+            exit 1
+        fi
         profiles="${XDG_CONFIG_HOME:-$HOME/.config}"
         root="${XDG_DATA_HOME:-$HOME/.local/share}/cpqa/crypto-agent"
         browsers=("google-chrome" "microsoft-edge" "BraveSoftware/Brave-Browser" "chromium" "vivaldi")
@@ -83,6 +111,7 @@ if [[ "$path" == *[[:cntrl:]]* ]]; then
     printf '%s\n' 'The install path contains unsupported characters.' >&2
     exit 1
 fi
+executable_path=$path
 path=${path//\\/\\\\}
 path=${path//\"/\\\"}
 while IFS= read -r line; do
@@ -102,6 +131,11 @@ for browser in "${browsers[@]}"; do
     cp -- "$destination/native-host.json" "$temporary"
     mv -f -- "$temporary" "$directory/$host.json"
 done
+site_directory=$root
+if [[ "$platform" == Linux ]]; then site_directory=$(dirname -- "$executable_path"); fi
+site_config=$(mktemp "$site_directory/.site.XXXXXXXX")
+printf '{"origin":"%s"}\n' "$origin" > "$site_config"
+mv -f -- "$site_config" "$site_directory/site.json"
 printf '%s\n' 'Crypto Agent installed.' \
     'In Chrome, Edge, Brave, or Chromium, open Extensions, enable Developer mode, and choose Load unpacked.'
 printf 'Select this folder: %s\n' "$root/extension"

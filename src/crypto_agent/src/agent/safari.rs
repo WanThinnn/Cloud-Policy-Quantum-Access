@@ -23,9 +23,10 @@ pub unsafe extern "C" fn cpqa_safari_handle_request(
     } else {
         let config = unsafe { CStr::from_ptr(config_path) };
         let library = unsafe { CStr::from_ptr(library_path) };
-        let frame = unsafe { slice::from_raw_parts(data, length) };
+        let frame =
+            zeroize::Zeroizing::new(unsafe { slice::from_raw_parts(data, length) }.to_vec());
         Config::read(Path::new(OsStr::from_bytes(config.to_bytes()))).and_then(|config| {
-            dispatch(&config, frame, || {
+            dispatch(&config, &frame, || {
                 // Safari keeps the native extension process alive between requests.
                 static RUNTIME: OnceLock<Result<Upstream, &'static str>> = OnceLock::new();
                 RUNTIME

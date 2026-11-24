@@ -30,6 +30,10 @@
             os_verification_busy: 'Close any other verification prompt and try again.',
             os_verification_browser_focus: 'Bring this browser window to the front and try again.',
             os_verification_unsupported: 'Crypto Agent is connected. Native signing is unavailable on this platform.',
+            os_verification_setup_required: 'Install the Linux authentication policy from the Crypto Agent package, then check again.',
+            os_verification_policy_invalid: 'The Linux authentication policy must require your own authentication for every operation. Contact your administrator.',
+            os_verification_timeout: 'System verification timed out. Start the operation again.',
+            site_not_configured: 'Run Crypto Agent setup using the installation command shown for this site.',
             signing_intent_expired: 'The request expired. Start again to get a new verification prompt.',
             agent_timeout: 'Crypto Agent timed out. Close any pending verification prompt and try again.',
         }[code];
@@ -40,9 +44,9 @@
             return Promise.reject(new AgentError('extension_unreachable'));
         }
         return new Promise((resolve, reject) => {
-            const interactive = ['enroll_signing_key', 'sign_document'].includes(command.operation);
+            const interactive = ['enroll_signing_key', 'sign_document', 'import_signing_key'].includes(command.operation);
             const probe = command.operation === 'probe_extension';
-            const timeout = interactive ? 125000 : probe ? 5000 : 45000;
+            const timeout = interactive ? 140000 : probe ? 5000 : 45000;
             const channel = isSafari ? new MessageChannel() : null;
             const timer = setTimeout(() => {
                 channel?.port1.close();
@@ -101,6 +105,7 @@
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': decodeURIComponent(token) },
             body: JSON.stringify(data),
         });
+        if (action === 'active_key' && response.status === 404) return null;
         if (!response.ok) throw new AgentError('server_rejected_request');
         return response.json();
     }
@@ -121,23 +126,25 @@
     async function inspect() {
         connectedExtension = undefined;
         connectedExtension = await connectExtension();
-        const deviceId = localStorage.getItem(localKey);
+        const active = await api('active_key');
+        const deviceId = active?.native_device_id || null;
         const result = await call({ operation: 'get_capabilities', user_id: config.userId, device_id: deviceId });
         if (!compatible(result) || result.user_verification !== 'per_operation') return { state: 'agent_outdated' };
         if (result.verification_error) throw new AgentError(result.verification_error);
-        if (deviceId && result.has_key) {
-            const devices = await api('signing_devices');
-            if (devices.some(device => device.device_id === deviceId && device.status === 'active')) {
-                return { state: 'ready', version: result.version, deviceId };
-            }
+        if (deviceId && result.has_key) return { state: 'ready', version: result.version, deviceId };
+        if (deviceId) return { state: 'key_unavailable', version: result.version };
+        if (active) {
+            if (!result.operations.includes('import_signing_key')) return { state: 'agent_outdated' };
+            return { state: 'migration_required', version: result.version, keyId: active.id };
         }
         return { state: 'enrollment_required', version: result.version };
     }
 
     let pendingEnrollment;
-    async function enroll() {
+    async function enroll(replaceExisting = false) {
+        if (pendingEnrollment && pendingEnrollment.replaceExisting !== replaceExisting) pendingEnrollment = undefined;
         if (!pendingEnrollment) {
-            const intent = await api('prepare_enrollment', {});
+            const intent = await api('prepare_enrollment', { replace_existing: replaceExisting });
             const proof = await call({ operation: 'enroll_signing_key', payload: intent.payload });
             pendingEnrollment = {
                 request_id: intent.request_id,
@@ -145,9 +152,10 @@
                 signature: proof.signature,
                 deviceId: JSON.parse(intent.payload).device_id,
                 created: Date.now(),
+                replaceExisting,
             };
         }
-        const { created, deviceId, ...proof } = pendingEnrollment;
+        const { created, deviceId, replaceExisting: pendingMode, ...proof } = pendingEnrollment;
         if (Date.now() - created > 175000) {
             pendingEnrollment = undefined;
             throw new AgentError('enrollment_expired');
@@ -163,6 +171,22 @@
         }
         localStorage.setItem(localKey, deviceId);
         pendingEnrollment = undefined;
+        if (replaceExisting) pqcManager.lock();
+    }
+
+    async function transferExistingKey() {
+        pendingEnrollment = undefined;
+        const active = await api('active_key');
+        if (!active || active.native_device_id) throw new AgentError('server_rejected_request');
+        await requirePqcUnlock();
+        const intent = await api('prepare_transfer', {});
+        if (JSON.parse(intent.payload).key_id !== active.id) throw new AgentError('server_rejected_request');
+        const proof = await pqcManager.transferToAgent(active.id, material => call({
+            operation: 'import_signing_key', payload: intent.payload, ...material,
+        }));
+        // Private material goes only through Native Messaging; the server gets proof.
+        await api('complete_transfer', { request_id: intent.request_id, ...proof });
+        localStorage.setItem(localKey, JSON.parse(intent.payload).device_id);
     }
 
     async function signDocument(file, target, newVersion) {
@@ -176,11 +200,12 @@
         return { requestId: intent.request_id, signature: result.signature };
     }
 
-    function shouldSignDocument() {
-        return config.required || Boolean(localStorage.getItem(localKey));
+    async function shouldSignDocument() {
+        const active = await api('active_key');
+        return config.required || Boolean(active?.native_device_id);
     }
 
     window.cpqaCryptoAgent = {
-        extensionUrl, isSafari, inspect, enroll, signDocument, shouldSignDocument, verificationMessage,
+        extensionUrl, isSafari, inspect, enroll, transferExistingKey, signDocument, shouldSignDocument, verificationMessage,
     };
 })();

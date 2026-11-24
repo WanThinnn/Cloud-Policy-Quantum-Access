@@ -15,7 +15,8 @@ from urllib.request import Request, urlopen
 import zipfile
 
 
-REPO = "WanThinnn/Hybrid-PQ-CP-ABE-Library"
+# Canonical GitHub name (the former -Library URL redirects to this repository).
+REPO = "WanThinnn/Hybrid-PQ-CP-ABE"
 GITHUB = f"https://github.com/{REPO}"
 API = f"https://api.github.com/repos/{REPO}"
 ROOT = Path(__file__).resolve().parent

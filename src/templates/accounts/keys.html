@@ -10,67 +10,7 @@
             <h1 class="text-3xl font-bold text-gray-900 dark:text-white">Security Keys</h1>
             <p class="text-sm text-gray-500 mt-2">Manage your authentication and document signing keys here.</p>
         </div>
-        <section id="crypto-agent-setup" class="mb-6 rounded-lg bg-white dark:bg-gray-800 p-6 shadow" aria-labelledby="crypto-agent-title">
-            <h2 id="crypto-agent-title" class="text-lg font-semibold text-gray-900 dark:text-white">Crypto Agent</h2>
-            <p id="crypto-agent-status" role="status" class="mt-2 text-sm text-gray-600 dark:text-gray-300">
-                {% if crypto_agent %}
-                Check this browser and device before signing documents.
-                {% else %}
-                Crypto Agent setup is currently disabled for this deployment. Contact your administrator to enable it.
-                {% endif %}
-            </p>
-            <div class="mt-4 flex flex-wrap gap-3">
-                <button type="button" id="crypto-agent-check" {% if not crypto_agent %}disabled aria-describedby="crypto-agent-status"{% endif %} class="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50 disabled:cursor-not-allowed">Check Crypto Agent</button>
-                <a id="crypto-agent-extension" hidden target="_blank" rel="noopener noreferrer" class="rounded-md border px-4 py-2 text-sm text-indigo-700 dark:text-indigo-300">Get browser extension</a>
-                <button type="button" id="crypto-agent-enroll" hidden class="rounded-md border px-4 py-2 text-sm text-indigo-700 dark:text-indigo-300">Register signing device</button>
-            </div>
-            {% if crypto_agent %}
-            <section id="crypto-agent-downloads" aria-labelledby="crypto-agent-download-title"
-                     data-bundled-setup="{{ bundled_agent_setup|yesno:'true,false' }}"
-                     class="mt-5 border-t border-gray-200 pt-4 text-sm text-gray-600 dark:border-gray-700 dark:text-gray-300">
-                <h3 id="crypto-agent-download-title" class="font-semibold text-gray-900 dark:text-white">Download Crypto Agent</h3>
-                <ul class="mt-3 space-y-3">
-                    {% for package in agent_packages %}
-                    <li data-agent-target="{{ package.target }}">
-                        <a href="{{ package.url }}" class="inline-flex rounded-md border border-indigo-200 px-3 py-2 font-medium text-indigo-700 hover:underline dark:border-indigo-800 dark:text-indigo-300">Download {{ package.label }}{% if package.setup_script %} ZIP{% endif %}</a>
-                        {% if package.is_macos and not package.safari_bundled %}
-                        <p class="mt-1">For Chrome, Edge, Brave, and other Chromium browsers.</p>
-                        {% endif %}
-                        {% if package.setup_script %}
-                        <p class="mt-1">Extract the ZIP and run <code>{{ package.install_command }}</code> once from the extracted folder.</p>
-                        {% elif package.install_command %}
-                        <p class="mt-1">Extract the ZIP, then run <code>{{ package.install_command }}</code> from that folder.</p>
-                        {% endif %}
-                        <details class="mt-1 text-xs">
-                            <summary class="cursor-pointer">Version {{ package.version }} and SHA-256</summary>
-                            <span class="block break-all">{{ package.sha256 }}</span>
-                        </details>
-                    </li>
-                    {% empty %}
-                    <li>No installers have been published for this deployment.</li>
-                    {% endfor %}
-                </ul>
-                {% if bundled_agent_setup %}
-                <details class="mt-4">
-                    <summary class="cursor-pointer font-medium">Enable the browser extension</summary>
-                    <ul class="mt-2 list-disc space-y-2 pl-5">
-                        <li><strong>Chrome, Edge, Brave, and other Chromium browsers.</strong> Open the browser's Extensions page, turn on Developer mode, and choose Load unpacked. Select the local <code>extension</code> folder printed by setup.</li>
-                        {% if bundled_safari_setup %}
-                        <li><strong>Safari on Mac.</strong> In Settings → Advanced, show features for web developers. In Developer settings, select Allow unsigned extensions. Enable CPQA Crypto Agent under Extensions and allow access to this site.</li>
-                        {% endif %}
-                    </ul>
-                    <p class="mt-2">Reload CPQA and choose <strong>Check Crypto Agent</strong>.</p>
-                </details>
-                {% endif %}
-            </section>
-            {% endif %}
-        </section>
-        {% if crypto_agent %}
-        {{ crypto_agent|json_script:"crypto-agent-config" }}
-        <script defer src="{% static 'js/crypto-agent.js' %}?v=7"></script>
-        <script defer src="{% static 'js/crypto-agent-setup.js' %}?v=6"></script>
-        {% endif %}
-        
+        {% include "accounts/_agent_download_bar.html" %}
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <!-- Login Passkeys Card -->
             <div class="bg-white dark:bg-gray-800 shadow rounded-lg overflow-hidden flex flex-col">
@@ -113,7 +53,7 @@
                         </button>
                     </div>
                 </div>
-                <div class="px-6 py-4 text-center">
+                <div id="browser-key-actions" class="px-6 py-4 text-center">
                     <button id="btn-replace-recovery" type="button" class="inline-flex items-center gap-2 rounded-md border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-medium text-indigo-700 shadow-sm transition-colors hover:bg-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:bg-gray-800 dark:text-indigo-300 dark:hover:bg-gray-700">
                         <svg class="h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M20 7v5h-5M4 17v-5h5"/>
@@ -127,12 +67,26 @@
                     <ul id="pqc-keys-list" class="divide-y divide-gray-200 dark:divide-gray-700">
                         <li class="p-6 text-center text-gray-500 dark:text-gray-400">Loading signature keys...</li>
                     </ul>
+                    <details id="signing-key-history" hidden class="border-t border-gray-200 px-6 py-4 text-sm dark:border-gray-700">
+                        <summary class="cursor-pointer text-gray-500">Previous signing keys</summary>
+                        <ul id="pqc-key-history-list" class="mt-3 space-y-3 text-gray-500"></ul>
+                    </details>
                 </div>
             </div>
         </div>
     </div>
 </div>
 
+<dialog id="agent-switch-dialog" aria-labelledby="agent-switch-title" class="m-auto w-full max-w-lg rounded-lg border border-gray-200 bg-white p-6 text-gray-900 shadow-lg backdrop:bg-black/40 dark:border-gray-700 dark:bg-gray-800 dark:text-white">
+    <h2 id="agent-switch-title" class="text-balance text-lg font-semibold">Switch to Crypto Agent</h2>
+    <p class="mt-2 text-pretty text-sm text-gray-500">Choose how to manage your signing key. Previous signatures remain verifiable in either case.</p>
+    <fieldset class="mt-5 space-y-3"><legend class="sr-only">Signing key choice</legend>
+        <label class="flex cursor-pointer items-start gap-3 rounded-md border border-gray-200 p-3 dark:border-gray-600"><input class="mt-1" type="radio" name="agent-key-choice" value="new" checked><span><span class="block text-sm font-medium">Create a new key in agent · Recommended</span><span class="mt-1 block text-sm text-gray-500">Retire the previous key after setup succeeds. Keep its public record for verification.</span></span></label>
+        <label class="flex cursor-pointer items-start gap-3 rounded-md border border-gray-200 p-3 dark:border-gray-600"><input class="mt-1" type="radio" name="agent-key-choice" value="keep"><span><span class="block text-sm font-medium">Keep my existing key</span><span class="mt-1 block text-sm text-gray-500">Unlock with passkey or recovery, then move the same key directly to agent.</span></span></label>
+    </fieldset>
+    <p id="agent-switch-error" role="alert" class="mt-3 text-sm text-red-600"></p>
+    <div class="mt-5 flex justify-end gap-3"><form method="dialog"><button class="rounded-md border px-3 py-2 text-sm">Cancel</button></form><button id="agent-switch-confirm" type="button" class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50">Continue</button></div>
+</dialog>
 <script>
     document.addEventListener('DOMContentLoaded', function() {
         loadKeys();
@@ -207,7 +161,9 @@
             }
         });
         
-        document.getElementById('btn-add-pqc-key').addEventListener('click', () => openPqcSetup());
+        document.getElementById('btn-add-pqc-key').addEventListener('click', () => {
+            if (!window.cpqaCryptoAgent) openPqcSetup();
+        });
 
         document.getElementById('btn-import-pqc-key').addEventListener('click', () => {
             const recoverModal = document.getElementById('pqc-recover-modal');
@@ -271,19 +227,31 @@
             });
             if (pqcRes.ok) {
                 const pqcKeys = await pqcRes.json();
-                const activeKeys = pqcKeys.filter(k => k.status !== 'revoked');
+                const activeKeys = pqcKeys.filter(k => k.status === 'active');
                 
                 const btnAdd = document.getElementById('btn-add-pqc-key');
-                if (activeKeys.some(key => !key.native_device_id)) {
+                const canSwitchToAgent = Boolean(window.cpqaCryptoAgent)
+                    && activeKeys.some(key => !key.native_device_id);
+                if (activeKeys.length && !canSwitchToAgent) {
                     btnAdd.disabled = true;
-                    btnAdd.title = "You already have an active PQC Key. You can only have one at a time. Please revoke it or use Import.";
+                    btnAdd.title = 'Your active signing key is shown below.';
                 } else {
                     btnAdd.disabled = false;
                     btnAdd.title = "";
                 }
+                btnAdd.hidden = activeKeys.length > 0 && !canSwitchToAgent;
+                btnAdd.textContent = canSwitchToAgent ? 'Switch to Crypto Agent'
+                    : window.cpqaCryptoAgent ? 'Create with agent' : 'Create key';
+                document.getElementById('browser-key-actions').hidden = !activeKeys.some(key => !key.native_device_id);
+                document.getElementById('btn-import-pqc-key').hidden = !activeKeys.some(key => !key.native_device_id);
+                const previous = pqcKeys.filter(key => key.status !== 'active');
+                document.getElementById('signing-key-history').hidden = previous.length === 0;
+                document.getElementById('pqc-key-history-list').innerHTML = previous.map(key =>
+                    `<li><span class="font-medium">Key ${key.id}</span> · ${escapeKeyText(key.status)}<br><span class="text-xs">Public record retained for previous signatures · ${new Date(key.created_at).toLocaleDateString()}</span></li>`
+                ).join('');
 
                 if (activeKeys.length === 0) {
-                    pqcList.innerHTML = '<li class="p-6 text-center text-gray-500">No active PQC signature keys found.</li>';
+                    pqcList.innerHTML = '<li class="p-5 text-sm text-gray-500">No signing key yet. Create one to sign documents.</li>';
                 } else {
                     const items = await Promise.all(activeKeys.map(async k => {
                         let caVerifiedHtml = '';
@@ -309,9 +277,9 @@
                         return `
                         <li class="px-6 py-4 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-gray-700/50">
                             <div>
-                                <p class="text-sm font-medium text-gray-900 dark:text-white font-mono" title="${k.pqc_public_key}">${k.pqc_public_key ? k.pqc_public_key.substring(0, 16) : 'Unknown'}...</p>
-                                <p class="text-xs text-gray-500 mt-1">Added on ${new Date(k.created_at).toLocaleString()}</p>
-                                ${k.native_device_id ? '<p class="text-xs text-gray-500 mt-1">Crypto Agent device</p>' : ''}
+                                <p class="text-sm font-medium text-gray-900 dark:text-white">${k.native_device_id ? 'Crypto Agent signing' : 'Passkey / recovery signing'}</p>
+                                <p class="mt-1 font-mono text-xs text-gray-500">Key ${k.id} · ${escapeKeyText(k.pqc_public_key?.substring(0, 12) || 'Unknown')}…</p>
+                                <p class="text-xs text-gray-500 mt-1">Created ${new Date(k.created_at).toLocaleDateString()}</p>
                                 ${caVerifiedHtml}
                             </div>
                             <button onclick="revokePqcKey('${k.id}', ${Boolean(k.native_device_id)})" class="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300 text-sm font-medium">Revoke</button>
@@ -341,6 +309,12 @@
         } catch (e) {
             alert('Error: ' + e.message);
         }
+    }
+
+    function escapeKeyText(value) {
+        const node = document.createElement('span');
+        node.textContent = String(value);
+        return node.innerHTML;
     }
 
     async function revokePqcKey(id, isNative) {

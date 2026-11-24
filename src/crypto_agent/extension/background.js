@@ -17,6 +17,11 @@ function validCommand(command) {
         case 'sign_document':
             return fields === 'operation,payload'
                 && typeof command.payload === 'string' && command.payload.length <= 4096;
+        case 'import_signing_key':
+            return fields === 'operation,payload,public_key,secret_key'
+                && typeof command.payload === 'string' && command.payload.length <= 4096
+                && typeof command.public_key === 'string' && command.public_key.length === 3456
+                && typeof command.secret_key === 'string' && command.secret_key.length === 6528;
         default:
             return false;
     }
@@ -26,9 +31,12 @@ const requests = safari ? runtime.onMessage : runtime.onMessageExternal;
 requests.addListener((message, sender, reply) => {
     if (!sender.url || sender.frameId !== 0) return false;
     if (safari && sender.id !== runtime.id) return false;
-    if ((!safari || sender.origin !== undefined) && sender.origin !== origin) return false;
+    let siteOrigin;
     try {
-        if (new URL(sender.url).origin !== origin) return false;
+        const site = new URL(sender.url);
+        siteOrigin = site.origin;
+        if (site.protocol !== 'https:' || (origin && siteOrigin !== origin)) return false;
+        if ((!safari || sender.origin !== undefined) && sender.origin !== siteOrigin) return false;
     } catch {
         return false;
     }
@@ -40,7 +48,9 @@ requests.addListener((message, sender, reply) => {
         reply({ ok: false, code: 'invalid_request' });
         return false;
     }
-    runtime.sendNativeMessage(host, { protocol, origin, command: message.command }, response => {
+    // Universal packages derive the caller from browser metadata. The native
+    // agent enforces the exact origin written by setup; page input cannot pick it.
+    runtime.sendNativeMessage(host, { protocol, origin: siteOrigin, command: message.command }, response => {
         if (runtime.lastError || !response) {
             reply({ ok: false, code: 'host_unreachable' });
             return;

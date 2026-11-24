@@ -1405,7 +1405,7 @@
         const signingButton = document.getElementById('submit-upload');
         if (signingButton.disabled) return;
         try {
-            useNativeSigning = Boolean(window.cpqaCryptoAgent?.shouldSignDocument());
+            useNativeSigning = Boolean(await window.cpqaCryptoAgent?.shouldSignDocument());
             if (useNativeSigning) {
                 signingButton.disabled = true;
                 signingButton.textContent = 'Confirm in the system prompt…';

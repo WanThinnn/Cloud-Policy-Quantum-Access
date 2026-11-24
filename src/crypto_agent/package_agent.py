@@ -4,6 +4,7 @@ import argparse
 import base64
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -28,7 +29,7 @@ def extension_files(directory, config, hostname, public_key=None, safari=False):
         "permissions": ["nativeMessaging"],
         "background": {"service_worker": "background.js", "type": "module"},
     }
-    pattern = f"https://{hostname}/*"
+    pattern = f"https://{hostname}/*" if hostname else "https://*/*"
     if safari:
         manifest["content_scripts"] = [{
             "matches": [pattern], "js": ["safari-content.js"], "run_at": "document_start", "all_frames": False,
@@ -65,6 +66,9 @@ def package(root, runtime, exe, config, target, output, hostname, args):
     installer = "setup.ps1" if windows else "setup.sh"
     shutil.copy2(ROOT / "install" / installer, bundle / installer)
     shutil.copy2(ROOT / "install" / "SETUP.md", bundle / "SETUP.md")
+    if system == "linux":
+        shutil.copy2(ROOT / "install" / "com.cpqa.crypto-agent.policy", bundle)
+        shutil.copy2(ROOT / "install" / "install-linux-policy.sh", bundle)
     extension_files(bundle / "extension", config, hostname, args.extension_key)
     write_json(bundle / "runtime" / "crypto-agent.json", {
         "origin": config["origin"], "extensions": config["extension_origins"],
@@ -79,6 +83,7 @@ def package(root, runtime, exe, config, target, output, hostname, args):
     entry = {
         "target": target_id, "version": config["version"], "filename": name, "setup_script": installer,
         "origin": config["origin"], "chromium_extension_id": args.extension_id[0],
+        "universal": not bool(config["origin"]),
     }
     if system == "macos":
         javascript = root / "safari"
@@ -98,7 +103,9 @@ def package(root, runtime, exe, config, target, output, hostname, args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--origin", required=True)
+    binding = parser.add_mutually_exclusive_group(required=True)
+    binding.add_argument("--origin", help="Build a package bound to this HTTPS origin.")
+    binding.add_argument("--universal", action="store_true", help="Bind the site at installation, without rebuilding.")
     parser.add_argument("--extension-id", action="append", help="Override the derived Chromium extension ID.")
     parser.add_argument("--extension-key", help="Override the bundled Chromium extension public key (Base64 DER).")
     parser.add_argument("--source", choices=("release", "source"), default="release")
@@ -107,8 +114,8 @@ def main():
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
     try:
-        origin = urlsplit(args.origin)
-        if (origin.scheme != "https" or not origin.hostname or origin.netloc != args.origin[8:]
+        origin = urlsplit(args.origin or '')
+        if not args.universal and (origin.scheme != "https" or not origin.hostname or origin.netloc != args.origin[8:]
                 or not re.fullmatch(r"[a-z0-9.-]+(?::[0-9]+)?", origin.netloc)
                 or origin.port == 443):
             raise ValueError("--origin must be a canonical HTTPS origin, such as https://cpqa.example.")
@@ -126,8 +133,10 @@ def main():
         if extension_id != args.extension_id[0]:
             raise ValueError("The extension public key does not match the first (Chromium) extension ID.")
         target = native_target()
+        if target[0] == 'macos':
+            os.environ.setdefault('MACOSX_DEPLOYMENT_TARGET', '13.0')
         config = {
-            "origin": args.origin,
+            "origin": args.origin or '',
             "extension_origins": [f"chrome-extension://{value}/" for value in dict.fromkeys(args.extension_id)],
             "version": re.search(r'^version = "(\d+\.\d+\.\d+)"$', (ROOT / "Cargo.toml").read_text(),re.MULTILINE)[1],}
         output = args.output_dir.absolute()
