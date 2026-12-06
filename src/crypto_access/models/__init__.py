@@ -10,6 +10,7 @@ from .storage import StorageBucket, UploadedFile, FileAccessPolicy, FileVersion
 
 # ABAC Attribute models
 from .attributes import UserType, AttributeDefinition, UserAttribute
+from .covercrypt import CoverCryptCatalogJob
 
 # ABAC Policy models
 from .policy import AccessPolicy
@@ -44,6 +45,7 @@ __all__ = [
     'UserType',
     'AttributeDefinition',
     'UserAttribute',
+    'CoverCryptCatalogJob',
     
     # ABAC Policies
     'AccessPolicy',

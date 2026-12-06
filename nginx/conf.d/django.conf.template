@@ -1,5 +1,8 @@
 upstream django_app {
-    server web:8000;
+    zone django_app 64k;
+    # Refresh both A and AAAA records after container recreation.
+    resolver 127.0.0.11 valid=10s;
+    server web:8000 resolve;
 }
 
 # HTTP server - redirect to HTTPS

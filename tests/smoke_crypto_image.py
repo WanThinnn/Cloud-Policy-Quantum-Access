@@ -23,7 +23,11 @@ def main():
     ], text=True)
     source = dict(line.split('=', 1) for line in manifest.splitlines() if line and not line.startswith('#'))
     expected_version = source['CRYPTO_VERSION']
-    assert len(source['CRYPTO_COMMIT']) == 40 and int(source['CRYPTO_COMMIT'], 16)
+    if source.get('CRYPTO_SOURCE') == 'release':
+        assert len(source['CRYPTO_SHA256']) == 64 and int(source['CRYPTO_SHA256'], 16)
+        assert source['CRYPTO_RELEASE_TAG'] == 'v' + expected_version
+    else:
+        assert len(source['CRYPTO_COMMIT']) == 40 and int(source['CRYPTO_COMMIT'], 16)
     assert source['CRYPTO_CPQA_PATCHES'] == 'none'
     name = 'cpqa-crypto-smoke-' + uuid.uuid4().hex[:12]
     token = 'disposable-test-only'
@@ -136,6 +140,31 @@ def main():
                         assert error.code == 400, error.code
                     else:
                         raise AssertionError('Unauthorized key decrypted ciphertext')
+                    if scheme == 'covercrypt':
+                        grown = call('add_attribute', {'dimension': 'Department', 'attribute': 'FINANCE'})
+                        assert grown['revision'] == 2
+                        grown = call('add_dimension', {'dimension_json': json.dumps({
+                            'name': 'Project', 'attributes': ['ALPHA', 'BETA'], 'hierarchical': False})})
+                        assert grown['revision'] == 3
+                        if signed:
+                            assert grown['pqc_public_key'] == setup['pqc_public_key']
+                        new_old_rights = call('genkey', {'scheme': scheme, 'attributes': attrs})
+                        request['secret_key'] = new_old_rights['secret_key']
+                        assert call('decrypt', request)['plaintext'] == plain
+                        request['secret_key'] = user['secret_key']
+                        assert call('decrypt', request)['plaintext'] == plain
+                        new_rights = call('genkey', {'scheme': scheme, 'attributes': 'Department::FINANCE Project::ALPHA'})
+                        new_cipher = call('encrypt', {'scheme': scheme, 'policy': 'Department::FINANCE && Project::ALPHA',
+                                                     'plaintext': plain, 'public_key': grown['public_key'], 'sign': signed})
+                        grown_request = {**request, 'ciphertext': new_cipher['ciphertext'], 'secret_key': new_rights['secret_key']}
+                        assert call('decrypt', grown_request)['plaintext'] == plain
+                        reject('decrypt', {**grown_request, 'secret_key': user['secret_key']})
+                        internal = {'scheme': scheme, 'attributes': attrs, 'ciphertext': cipher['ciphertext'],
+                                    'format': metadata['format'], 'keyset_id': grown['public_key_fingerprint'],
+                                    'authority_revision': str(grown['revision']),
+                                    'signature_mode': 'required' if signed else 'unsigned'}
+                        assert call('decrypt_with_attributes', internal)['plaintext'] == plain
+                        print(f'{scheme}, signed={signed}: additive growth, old ciphertext and new-right denial OK')
                     print(f'{scheme}, signed={signed}: allow/deny OK')
             print(f'Vault image loads matching native library {expected_version}: OK')
         finally:

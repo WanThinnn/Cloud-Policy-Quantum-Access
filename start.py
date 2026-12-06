@@ -608,7 +608,7 @@ def main(argv: list[str]) -> int:
             print(color_info("Usage: python start.py [--prod|--dev] <command> [args]\n"))
             print(color_info("Commands:"))
             print("  setup           Setup environment (.env, certs, Root CA)")
-            print("  update          Pull code, build latest upstream crypto/images, and restart")
+            print("  update          Pull code, fetch released crypto, build images, and restart")
             print("  build           Build Docker images (pull first in prod)")
             print("  up              Start all services")
             print("  down            Stop all services")

@@ -63,6 +63,41 @@ The non-secret manifest is stored under `COVERCRYPT_KEYSET_MANIFEST_<keyset-id>`
 
 Backups retain the Vault data path, mount, keyset ID, manifest, and source schema. Recovery restores the matching authority and manifest, then runs `--check-vault`. MSKs are never exported to Django or backup metadata.
 
+## Apply a completed batch of attribute edits
+
+With `CPABE_SCHEME=covercrypt`, the attribute, user-type and user-attribute pages
+show a persistent warning when the saved catalog differs from the recorded
+authority. Finish editing, then click **Update CoverCrypt attributes**. Saving
+a form or assigning an existing value to a user never calls growth. Other
+schemes skip this workflow.
+
+The authenticated super-admin endpoint `GET/POST /api/admin/covercrypt/catalog-sync/`
+reports status or explicitly starts a background job; POST requires CSRF and
+returns 202 promptly. The UI polls non-secret progress, such as adding a dimension
+or a value, instead of holding a request across Nginx/Gunicorn timeouts.
+Migration `0035_covercryptcatalogjob` stores job state. Failed/interrupted work
+can be retried explicitly; a stale running job becomes retryable after 12 minutes.
+
+An active enum definition becomes a dimension; a new allowed value uses upstream
+`add_attribute`. Native mode uses the upstream explicit-mode buffer APIs and
+publishes its new PK/MSK/manifest with KV CAS. Vault mode requires the matching
+plugin/native release with growth support (v6.2.0 for `add_attribute`) and ACL
+access to the active mount's growth/help endpoints plus KV metadata updates.
+The default production runtime policy is read-only for public metadata: an
+operator must deliberately grant this workflow before it can run there.
+No growth workflow changes deployment credentials or calls setup.
+
+Vault growth records an intent before each call. It verifies the exact next
+revision/configuration/signing identity before atomically publishing metadata,
+so retry can recover a lost response without repeating setup. Retained additive
+successor records route schema-2 historical versions to their verified grown
+authority while preserving their original attribute mapper and verifier.
+Existing user assignments are not expanded to grant new rights.
+
+This workflow supports additions only. Removing/renaming dimensions or values,
+changing hierarchy/mode, and key rotation require a separate planned migration.
+While edits are pending, new encryption fails closed on the schema mismatch.
+
 ## Rotate while retaining historical reads
 
 The initial mount is `abe_covercrypt/` and `VAULT_SECRET_PATH` defaults to
@@ -103,8 +138,9 @@ promotion.
 Promotion atomically updates the primary record and archives its public metadata
 under `COVERCRYPT_AUTHORITY_HISTORY_v1`, indexed by fingerprint and revision.
 CPQA binds ciphertext to its retained mount for key generation and decryption.
-Use separate mounts for rotation. In-place `setup` or `add_dimension` changes
-the recorded identity. Recover a missing mount from a matching Vault backup.
+Use separate mounts for rotation. In-place `setup` replaces identity; additive
+growth must use the explicit catalog workflow above to retain verified lineage.
+Recover a missing mount from a matching Vault backup.
 After rotation, CoverCrypt versions without an authority identity require
 operator recovery. Users still need effective attributes accepted by the
 historical dimensions. See [the Vault contract guide](covercrypt-vault-contract.md).

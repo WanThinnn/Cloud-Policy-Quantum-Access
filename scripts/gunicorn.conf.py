@@ -2,7 +2,9 @@
 import multiprocessing
 
 # Server socket
-bind = "0.0.0.0:8000"
+# Docker's IPv6 wildcard socket accepts both IPv6 and IPv4-mapped clients.
+# Use one socket: binding both wildcards separately conflicts on Linux.
+bind = "[::]:8000"
 backlog = 2048
 
 # Worker processes

@@ -3,6 +3,7 @@
 {% block title %}User Attribute Management - Admin{% endblock %}
 
 {% block content %}
+{% include 'includes/covercrypt_sync.html' %}
 <div class="space-y-6">
     <!-- Header -->
     <div class="flex justify-between items-center">
@@ -338,6 +339,7 @@
             });
             if (response.ok) {
                 showAlert('Deleted');
+                window.refreshCoverCryptStatus?.();
                 loadUserAttributes(selectedUserId);
             } else {
                 const data = await response.json();
@@ -364,6 +366,7 @@
 
             if (response.ok) {
                 showAlert('Attribute assigned');
+                window.refreshCoverCryptStatus?.();
                 document.getElementById('modal').classList.add('hidden');
                 form.reset();
                 loadUserAttributes(selectedUserId);

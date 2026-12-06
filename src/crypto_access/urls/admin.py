@@ -31,6 +31,7 @@ urlpatterns = [
 
     # CoverCrypt authority discovery; strictly limited to super administrators.
     path('covercrypt/configuration/', covercrypt.covercrypt_configuration, name='covercrypt_configuration'),
+    path('covercrypt/catalog-sync/', covercrypt.covercrypt_catalog_sync, name='covercrypt_catalog_sync'),
     
     # User attributes management
     path('users/<int:user_id>/attributes/', attributes.list_user_attributes, name='list_user_attributes'),

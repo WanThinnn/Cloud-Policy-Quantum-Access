@@ -1,70 +1,70 @@
-# Hướng dẫn cho AI làm việc trong repository
+# Instructions for AI agents working in this repository
 
-## Đọc trước khi sửa
+## Read before editing
 
-- Đọc [FACTS.md](FACTS.md) để nắm kiến trúc, cấu hình, giới hạn và vị trí mã nguồn.
-- Baseline hiện tại là release **3.0.0** (`VERSION`, `release_note/release_3.0.0.md`). Khi sửa chức năng, đọc thêm release note liên quan từ 2.1.0 → 2.2.0 → 2.3.0 → 3.0.0 và đối chiếu `start.py`; không dùng quick start/namespace của release cũ thay cấu hình hiện tại.
-- Đọc các file liên quan trực tiếp trước khi đưa ra kết luận. Ưu tiên implementation, routes, migration và cấu hình hiện tại khi chúng khác README hoặc tài liệu đặc tả.
-- Trên máy của chủ dự án, đọc thêm `C:\Users\WanThinnn\.codex\RTK.md` nếu tồn tại. Quy tắc hiện tại của file này: mọi lệnh shell đều bắt đầu bằng `rtk`; dùng `rtk proxy <command>` khi cần chạy nguyên lệnh không qua bộ lọc. Không coi đường dẫn Windows cá nhân này là dependency của ứng dụng.
-- Khi nhận việc, kiểm tra `rtk git status --short`. Giữ nguyên thay đổi có sẵn của người dùng; không tự commit, push, release hoặc triển khai nếu nhiệm vụ chưa yêu cầu.
+- Read [FACTS.md](FACTS.md) for architecture, configuration, limitations, and source locations.
+- The current baseline is release **3.0.0** (`VERSION`, `release_note/release_3.0.0.md`). For functional changes, also read the relevant release notes from 2.1.0 -> 2.2.0 -> 2.3.0 -> 3.0.0 and compare them with `start.py`. Do not substitute an older release's quick start or namespace for current configuration.
+- Read directly relevant files before drawing conclusions. Prefer current implementation, routes, migrations, and configuration when they differ from READMEs or specifications.
+- On the project owner's machine, also read `C:\Users\WanThinnn\.codex\RTK.md` if present. Its current rule requires every shell command to start with `rtk`; use `rtk proxy <command>` for unfiltered execution. This personal Windows path is not an application dependency.
+- At task intake, run `rtk git status --short`. Preserve existing user changes. Do not commit, push, release, or deploy unless the task requests it.
 
-## Quy ước triển khai
+## Implementation conventions
 
-- Thư viện native/Vault từ `Hybrid-PQ-CP-ABE-Library` là contract upstream phải tuân thủ. Không tự tạo hoặc áp patch, sửa source/header/ABI, thêm endpoint hay thay serialization của lib trong repo CPQA hoặc lúc Docker build. Nếu integration bị chặn do khả năng/giới hạn của lib, báo rõ yêu cầu cần cập nhật tại dự án thư viện; không tự tạo contract thay thế. Checkout local của chủ dự án để đối chiếu là `D:\Documents\ABE\Hybrid-CP-ABE-Library`; Docker vẫn lấy source từ upstream theo cấu hình hiện tại.
+- The native/Vault library from `Hybrid-PQ-CP-ABE-Library` is an upstream contract that must be respected. Do not create or apply patches, modify its source/headers/ABI, add endpoints, or change its serialization inside CPQA or during Docker builds. If integration is blocked by library capabilities or limitations, report the required change in the library project; do not invent a substitute contract. The owner's local checkout for read-only comparison is `D:\Documents\ABE\Hybrid-CP-ABE-Library`. Docker defaults to the published upstream Vault release package, keeping its plugin and native library together; source compilation is an explicit opt-in.
+- The backend uses Django/DRF under `src/`. Put reusable business logic in `crypto_access/services/`, validation/API contracts in serializers, and endpoints in the appropriate views and URLs.
+- Models, serializers, views, and URLs are split by business domain. Check the corresponding `__init__.py` when adding or renaming exports.
+- The UI uses Django templates and plain JavaScript. Do not assume React/Next.js. Edit Tailwind source in `src/theme/static_src/src/styles.css`; built CSS lives in `src/theme/static/css/dist/`.
+- Create a new migration for schema changes and account for existing data. Do not rewrite historical migrations to avoid a new one.
+- Keep changes small and scoped. Avoid repository-wide formatting or unrelated dependency upgrades. `src/setup.cfg` documents Python/isort conventions with a 120-character line length; verify separately whether Black reads that configuration before using it.
+- Preserve compatibility between frontend, serializers, APIs, and storage backends. Use `crypto_access.services.storage.get_storage_service` instead of importing the obsolete `storage_service` module.
 
-- Backend là Django/DRF trong `src/`; đặt logic nghiệp vụ dùng lại trong `crypto_access/services/`, validation/API contract trong serializers, endpoint trong views và urls tương ứng.
-- Models, serializers, views và urls đều chia theo miền nghiệp vụ. Kiểm tra `__init__.py` tương ứng khi thêm hoặc đổi tên thành phần được export.
-- Giao diện dùng Django templates và JavaScript thuần; không mặc định đây là ứng dụng React/Next.js. Sửa nguồn Tailwind ở `src/theme/static_src/src/styles.css`; CSS build nằm trong `src/theme/static/css/dist/`.
-- Khi thay schema, tạo migration mới và xem xét dữ liệu hiện có. Không sửa lại migration lịch sử để né migration mới.
-- Thay đổi nhỏ, đúng phạm vi; tránh format lại toàn repository hoặc nâng dependency không liên quan. `src/setup.cfg` ghi quy ước Python/isort với độ dài dòng 120; kiểm tra riêng khả năng công cụ đọc cấu hình Black trước khi dùng.
-- Giữ tương thích giữa frontend, serializers, API và backend storage. Dùng factory `crypto_access.services.storage.get_storage_service` thay vì import module `storage_service` cũ.
+## Required constraints
 
-## Các ràng buộc cần giữ
-- Cấu hình runtime đi qua allowlist/validation ở `services/runtime_settings.py`; UI `/manage/settings/` chỉ cho profile super_admin active, có CSRF và revision khi ghi. Giữ nguyên credentials/trust bootstrap trong deployment. Secret SMTP phải là write-only với reference tới Vault qua `runtime_secrets.py`; không đưa plaintext vào SystemSetting, cache, form initial, audit hay exception/log. Khi thêm setting phải nối tới consumer thực tế, không chỉ thêm ô giao diện. Xem `docs/vi/runtime-settings.md`.
+- Runtime configuration uses the allowlist/validation in `services/runtime_settings.py`. The `/manage/settings/` UI requires an active super_admin profile, CSRF, and a revision on writes. Keep credentials and trust bootstrap in deployment configuration. SMTP secrets must be write-only and referenced through Vault via `runtime_secrets.py`; never put plaintext in SystemSetting, caches, initial form values, audits, exceptions, or logs. Connect any new setting to its actual consumer. See `docs/en/runtime-settings.md`.
+- Keep authentication/session checks, application ABAC, file/folder policies, and CP-ABE decryption as separate checks. Permission at one layer does not prove permission at the others.
+- Check middleware order: JWT before ABAC, specific ABAC routes before general routes. Ordinary users need an allow policy in `check_access`. Super_admin/superuser document bypass must go through `services/document_access.py` and `SUPER_ADMIN_REQUIRE_POLICY`. In strict mode, owner/grant bypass and cached keys must not override policy; never fabricate attributes for decryption. Preserve access to settings/control-plane operations so administrators can change the mode. Do not restore an old RBAC fallback from comments.
+- When changing policies, attributes, or key revocation, read `signals.py`, `casbin_service.py`, and the key-cache path in `views/storage.py`. Compare scheme, user ID, attribute hash, and invalidation; do not assume existing cache keys agree.
+- Preserve `UploadedFile.abe_scheme` when handling old files; do not decrypt every file using current `CPABE_SCHEME`. Distinguish native ctypes mode from Vault ABE plugin mode.
+- In 3.0 plugin mode, preserve both `abe_ac17/` and `abe_tkn20/` mounts and their KV public keys. The release notes describe TKN20 for new files, but source/sample defaults still select AC17. Read effective configuration before identifying the active scheme.
+- CoverCrypt catalog edits are applied as a batch through an explicit **Update CoverCrypt attributes** button. Saving attribute definitions or user assignments must not automatically call growth. Show a persistent warning while the catalog differs from the recorded authority. Other schemes skip CoverCrypt synchronization. Use upstream `add_dimension`/`add_attribute` for additions, retain verified authority history, and never rerun setup to grow an existing authority.
+- The AI Policy Assistant returns suggested policies and validation. Never save/apply permissions directly from LLM output. Preserve endpoint permissions, AST checks, and CP-ABE compilation. Distinguish backend CP-ABE keys from user ML-DSA signing keys unlocked in the browser by WebAuthn PRF/recovery.
+- Preserve ClamAV scanning before encryption/upload and existing signature checks. Do not skip verification or return fake success to bypass integration failures.
+- Encrypted fields have separate blind indexes. Changes to storage, renaming/copying paths, or filenames must consider lookup hashes, AAD, physical paths, and versions. Do not replace blind-index queries with ordinary plaintext comparisons.
+- Do not change master keys, ciphertext formats, trust roots, algorithms, or native ABI as cleanup. Consider historical data readability and migration.
+- Never write secrets, tokens, private keys, real `.env` contents, private file contents, or cloud credentials into code, documentation, or logs. Use `.env.example` for variable names. Do not regenerate keys/certificates, unseal Vault, seed/reset data, or delete Docker volumes merely to verify a routine change.
+- Do not edit native/WASM binaries, third-party headers, or minified assets directly. Vault plugin changes belong in upstream source and its build process; verify output and architecture before replacing distributed binaries.
 
-- Giữ các lớp kiểm tra riêng biệt: authentication/session, quyền ABAC ở ứng dụng, policy file/folder và giải mã bằng CP-ABE. Một lớp cho phép không chứng minh các lớp còn lại cho phép.
-- Kiểm tra thứ tự middleware: JWT trước ABAC; route ABAC cụ thể trước route tổng quát. Trong `check_access`, user thường cần policy cho phép; bypass document của super_admin/superuser phải qua `services/document_access.py` và công tắc `SUPER_ADMIN_REQUIRE_POLICY`. Khi strict bật, không cho owner/grant hay khóa cache bypass vượt policy, không giả lập thuộc tính để giải mã. Giữ quyền mở settings/control plane để đổi chế độ; không tự khôi phục fallback RBAC từ comment cũ.
-- Khi sửa policy, thuộc tính hoặc thu hồi khóa, đọc cả `signals.py`, `casbin_service.py` và đường cache khóa trong `views/storage.py`. Đối chiếu đầy đủ scheme, user ID, attribute hash và invalidation; không giả định các cache key hiện tại đã đồng bộ.
-- Giữ `UploadedFile.abe_scheme` khi xử lý file cũ; không giải mã tất cả file theo `CPABE_SCHEME` hiện tại. Phân biệt chế độ native ctypes với Vault ABE plugin.
-- Trong plugin mode của 3.0, giữ hai mount `abe_ac17/` và `abe_tkn20/`, cùng KV public key tương ứng. Release note mô tả file mới dùng TKN20, nhưng defaults mã nguồn/mẫu env vẫn là AC17; phải đọc cấu hình có hiệu lực trước khi kết luận scheme đang chạy.
-- AI Policy Assistant trả policy đề xuất và validation; không tự lưu/áp dụng quyền từ output LLM. Giữ kiểm tra quyền endpoint, AST và bước biên dịch CP-ABE. Khi sửa chữ ký, phân biệt khóa CP-ABE phía backend với khóa ký ML-DSA của người dùng được mở bằng WebAuthn PRF/recovery ở browser.
-- Giữ thứ tự quét ClamAV trước mã hóa/upload và các bước kiểm tra chữ ký hiện có. Không bỏ xác minh hoặc trả thành công giả để vượt lỗi tích hợp.
-- Trường mã hóa có blind index riêng. Khi đổi cách lưu/đổi tên/copy path hoặc filename, kiểm tra cả hash tra cứu, AAD, physical path và version; không dùng phép so sánh plaintext thông thường để thay truy vấn blind index.
-- Không thay khóa master, định dạng ciphertext, trust root, thuật toán hoặc ABI native như một thao tác dọn mã. Phải xem xét khả năng đọc dữ liệu cũ và cách di chuyển dữ liệu.
-- Không ghi secret, token, private key, `.env` thật, nội dung file riêng tư hoặc credential cloud vào mã/tài liệu/log. Dùng `.env.example` để tham khảo tên biến. Không tự sinh lại khóa/cert, unseal Vault, chạy seed/reset hay xóa Docker volume chỉ để kiểm tra một thay đổi thông thường.
-- Không chỉnh trực tiếp binary native/WASM, header thư viện bên thứ ba hoặc asset minified. Với Vault plugin, sửa source rồi dùng quy trình build; kiểm tra output/kiến trúc trước khi thay binary được phân phối.
+## Running and verification
 
-## Chạy và kiểm tra
+These commands are guidance for relevant tasks, not a request to start or initialize the system each session.
 
-Các lệnh dưới đây là hướng dẫn cho nhiệm vụ tương ứng, không phải yêu cầu tự khởi động hoặc khởi tạo hệ thống mỗi phiên.
-
-| Mục đích | Thư mục chạy | Lệnh |
+| Purpose | Working directory | Command |
 | --- | --- | --- |
-| Kiểm tra thay đổi | root | `rtk git diff --check` |
-| Cài Python dependency vào môi trường riêng | root | `rtk python -m pip install -r src/requirements.txt` |
+| Check changes | root | `rtk git diff --check` |
+| Install Python dependencies in an isolated environment | root | `rtk python -m pip install -r src/requirements.txt` |
 | Django system checks | `src/` | `rtk python manage.py check --settings=config.settings.development` |
-| Test Django hiện có, DB test riêng | `src/` | `rtk python manage.py test crypto_access --settings=config.settings.development` |
-| Regression R01/R02, DB/keys/storage cô lập | `src/` | `rtk python -m django test security_tests --settings=security_tests.settings --noinput` |
-| Xem migration model còn thiếu, không tạo file | `src/` | `rtk python manage.py makemigrations --check --dry-run --settings=config.settings.development` |
-| Cài frontend dependency | `src/theme/static_src/` | `rtk npm ci` |
+| Existing Django tests with a separate test DB | `src/` | `rtk python manage.py test crypto_access --settings=config.settings.development` |
+| R01/R02 regressions with isolated DB/keys/storage | `src/` | `rtk python -m django test security_tests --settings=security_tests.settings --noinput` |
+| Detect missing model migrations without writing files | `src/` | `rtk python manage.py makemigrations --check --dry-run --settings=config.settings.development` |
+| Install frontend dependencies | `src/theme/static_src/` | `rtk npm ci` |
 | Build Tailwind | `src/theme/static_src/` | `rtk npm run build` |
-| Build/chạy stack phát triển | root | `rtk python start.py build`, sau đó `rtk python start.py up` |
-| Xem hướng dẫn CLI | root | `rtk python start.py help` (không kèm cờ `--ai`/`--vpn` để tránh ghi `.env`) |
-| Trạng thái container, Compose mặc định | root | `rtk docker compose --project-directory . -f docker/docker-compose.yml ps` |
+| Build/start the development stack | root | `rtk python start.py build`, then `rtk python start.py up` |
+| View CLI help | root | `rtk python start.py help` (omit `--ai`/`--vpn` to avoid writing `.env`) |
+| Container status with default Compose | root | `rtk docker compose --project-directory . -f docker/docker-compose.yml ps` |
 
-- Django vẫn đọc `.env` ở root dù chọn settings development. Chỉ chạy test với DB, credentials, cache và storage đã cô lập; không dùng dịch vụ production để kiểm thử.
-- Django checks không chứng minh Vault, ClamAV, native crypto hay cloud storage hoạt động. Báo rõ kiểm tra nào thực sự chạy và dependency nào còn thiếu.
-- Không chạy pytest toàn bộ một cách mù quáng: xem mục kiểm thử trong `FACTS.md`. Các script trong `src/tests/` không phải toàn bộ là test cô lập an toàn.
-- Với thay đổi quyền/mật mã, kiểm tra cả trường hợp cho phép và từ chối; với storage kiểm tra scheme/file cũ, metadata và version khi có liên quan. Chạy kiểm tra phù hợp phạm vi, không tự sửa mọi lỗi lịch sử ngoài nhiệm vụ.
-- `start.py initdata` có tác dụng ghi dữ liệu, seed test users/policies và khởi tạo Vault; chỉ dùng khi nhiệm vụ cần khởi tạo môi trường. `start.py clean` có thể xóa container và volume chứa dữ liệu/khóa.
-- `start.py` không hỗ trợ lệnh `status`; dùng Compose `ps` với đúng file/profile đang chạy. Đặt cờ toàn cục trước tên lệnh, ví dụ `rtk python start.py --ai up`; `rest` phía sau tên lệnh được argparse thu làm tham số chuyển tiếp.
-- `up`/`restart` có thể gọi Vault manager và ghi public key trích xuất; `--prod` truyền tiếp cho Vault manager, vốn không tự unseal Vault đã khởi tạo sau restart. Không coi thông báo CLI thành công là xác nhận Vault đã sẵn sàng.
-- `--ai` ghi `AI_FEATURES_ENABLED=True` vào `.env`; `--vpn`/`vpn_client` có thể ghi `VPN_PROTO`. Không dùng những cờ này cho thao tác chỉ xem thông tin. Bỏ `--ai` ở lần chạy sau không tự đặt feature flag về False.
-- `start.py update` thực hiện git pull, tải binary mới và thay source plugin/header/lib rồi build/chạy lại stack; không dùng như lệnh refresh vô hại khi đang sửa mã. `rebuild` chạy `down -v`, có thể mất dữ liệu và khóa; build không cache mà giữ volume cần quy trình riêng.
+- Django reads the root `.env` even with development settings. Run tests only with isolated DB, credentials, caches, and storage; never use production services for tests.
+- Django checks do not prove Vault, ClamAV, native crypto, or cloud storage works. State which checks actually ran and which dependencies were unavailable.
+- Do not blindly run the full pytest suite. Read the testing section in `FACTS.md`: scripts in `src/tests/` are not all safe isolated tests.
+- For authorization/crypto changes, test both allow and deny cases. For storage, check legacy schemes/files, metadata, and versions when relevant. Keep verification scoped and do not fix unrelated historical issues.
+- `start.py initdata` writes data, seeds test users/policies, and initializes Vault; use it only when environment initialization is needed. `start.py clean` can remove containers and volumes containing data/keys.
+- `start.py` has no `status` command. Use Compose `ps` with the active files/profiles. Put global flags before the command, e.g. `rtk python start.py --ai up`; argparse captures arguments after the command as forwarded `rest` arguments.
+- `up`/`restart` can invoke the Vault manager and write extracted public keys. `--prod` is forwarded to the Vault manager, which does not automatically unseal an initialized Vault after restart. CLI success alone does not establish Vault readiness.
+- `--ai` writes `AI_FEATURES_ENABLED=True` to `.env`; `--vpn`/`vpn_client` can write `VPN_PROTO`. Omit these flags for read-only inspection. Omitting `--ai` later does not reset the feature flag to False.
+- `start.py update` runs git pull, fetches the selected upstream release (or compiles source when explicitly selected), and builds/restarts the stack. It is not a harmless refresh during editing. `rebuild` runs `down -v` and can lose data/keys; use a separate procedure for a no-cache build that preserves volumes.
 
-## Bàn giao và duy trì tài liệu
+## Handoff and documentation
 
 - Write new documentation in English by default outside `docs/`. Under `docs/`, maintain matching English and Vietnamese versions in `docs/en/` and `docs/vi/`. Prefer these directories for detailed guides; keep root/module READMEs concise and link to the guides.
-- Báo những gì đã đổi, mục đích, kiểm tra đã thực hiện và phần chưa xác minh. Không gọi một đặc tính bảo mật là được bảo đảm chỉ dựa trên README/comment.
-- Cập nhật `FACTS.md` khi thay kiến trúc, cấu hình, luồng mật mã, entrypoint hoặc quy trình kiểm thử. Mỗi fact quan trọng cần chỉ ra file nguồn để AI sau kiểm chứng.
-- `AGENTS.md` chứa hướng dẫn làm việc; `FACTS.md` chứa thông tin đã quan sát về dự án. Không biến hai file thành nhật ký phiên hoặc nơi lưu secrets.
+- Report what changed, why, checks performed, and remaining verification gaps. Do not claim a security property is guaranteed solely from a README/comment.
+- Update `FACTS.md` when changing architecture, configuration, crypto flows, entrypoints, or test procedures. Important facts must point to source files for future verification.
+- `AGENTS.md` contains working instructions; `FACTS.md` contains observed project facts. Do not turn either file into a session log or secret store.

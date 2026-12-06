@@ -6,6 +6,7 @@ config
 logs
 **/__pycache__
 **/node_modules
+src/crypto_agent/target
 **/.venv
 **/venv
 **/db.sqlite3*

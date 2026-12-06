@@ -7,6 +7,9 @@ services:
       dockerfile: docker/Dockerfile
       target: web
       args:
+        CRYPTO_SOURCE: ${CRYPTO_SOURCE:-release}
+        CRYPTO_RELEASE: ${CRYPTO_RELEASE:-latest}
+        CRYPTO_RELEASE_SHA256: ${CRYPTO_RELEASE_SHA256:-}
         CRYPTO_BUILD_JOBS: ${CRYPTO_BUILD_JOBS:-4}
     container_name: django_app
     command: >
@@ -95,6 +98,9 @@ services:
       dockerfile: docker/Dockerfile
       target: vault
       args:
+        CRYPTO_SOURCE: ${CRYPTO_SOURCE:-release}
+        CRYPTO_RELEASE: ${CRYPTO_RELEASE:-latest}
+        CRYPTO_RELEASE_SHA256: ${CRYPTO_RELEASE_SHA256:-}
         CRYPTO_BUILD_JOBS: ${CRYPTO_BUILD_JOBS:-4}
     container_name: vault_server
     ports:

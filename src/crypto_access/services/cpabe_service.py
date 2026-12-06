@@ -906,7 +906,11 @@ class CPABEService:
                     raise CryptoMetadataError('The recorded Vault authority is unavailable.')
 
         mount = route.mount if route else f'abe_{scheme}'
-        if metadata['schema'] == 2:
+        if scheme == 'covercrypt' and route is not None:
+            # A verified additive lineage may resolve an older version to the
+            # grown authority. The plugin checks its current identity.
+            fingerprint, revision = route.authority.fingerprint, route.authority.revision
+        elif metadata['schema'] == 2:
             fingerprint, revision = metadata['keyset_id'], metadata['authority_revision']
         else:
             authority = route.authority if route else authority
@@ -1140,10 +1144,8 @@ class CPABEService:
                     route = self._verify_covercrypt_record(state, headers)
                 else:
                     identity = f"{metadata['keyset_id']}:{metadata['authority_revision']}"
-                    route = self._verify_covercrypt_record(history.get(identity, state), headers)
-                    if (route.authority.fingerprint != metadata['keyset_id'] or
-                            route.authority.revision != metadata['authority_revision']):
-                        raise CPABEError('The CoverCrypt authority identity differs.')
+                    from .covercrypt_growth import resolve_grown_route
+                    route = resolve_grown_route(self, state, identity, headers)
                 if metadata['pqc_signed'] and not route.authority.verifier:
                     raise CPABEError('The CoverCrypt authority has no verification key.')
                 return route

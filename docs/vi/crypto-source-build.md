@@ -1,12 +1,18 @@
-# Build thư viện native và Vault plugin từ source upstream
+# Thư viện native và Vault plugin: release và build source
 
 [English](../en/crypto-source-build.md)
 
-CPQA chỉ cấu hình URL GitHub upstream qua `CRYPTO_REPOSITORY` trong
-`docker/Dockerfile`. Không ghim tag, commit hoặc version thư viện. Mỗi lần build,
-Docker lấy **HEAD mới nhất của nhánh mặc định upstream**, rồi build native library
-và Vault plugin từ checkout đó bằng Makefile upstream (`make vault`, phụ thuộc
-`make shared`). Không lưu binary, header hay source plugin trong `src/`.
+Docker mặc định tải Vault ZIP upstream chứa plugin và thư viện native đi kèm.
+`CRYPTO_SOURCE=release` chọn luồng này; `CRYPTO_RELEASE=latest` chọn release stable
+mới nhất, hoặc dùng `CRYPTO_RELEASE=tags/v6.2.0` để chọn tag. Biến tùy chọn
+`CRYPTO_RELEASE_SHA256` ghim digest Vault ZIP mong đợi. Thiếu artifact/digest hợp lệ
+sẽ dừng build, không âm thầm chuyển sang biên dịch. Không vendor binary, header
+hoặc source plugin trong `src/`.
+
+`docker/fetch-crypto-release.py` kiểm tra SHA-256 GitHub, VERSION trong gói,
+đường dẫn giải nén an toàn và ELF x86_64. Web/Vault dùng cùng cặp trong ZIP.
+Notices upstream được giữ tại `/opt/cpqa/crypto/notices`; `source.env` ghi
+release/tag/digest. CI dùng một tag/digest chung cho smoke test và hai image.
 
 ## Clone, build và update
 
@@ -16,12 +22,12 @@ cd Cloud-Policy-Quantum-Access
 # Chuẩn bị .env và chứng chỉ theo hướng dẫn deployment hiện có.
 python start.py build
 python start.py up
-# Cập nhật CPQA, lấy source crypto mới nhất, build rồi recreate các service:
+# Cập nhật CPQA, tải release đã chọn, build rồi recreate các service:
 python start.py update
 ```
 
 Đặt `--prod` trước command để dùng Compose production. Cả dev và prod đều build
-web/Vault từ source. Prod dùng image local `cpqa-web:local`, `cpqa-vault:local`;
+web/Vault từ artifact đã chọn. Prod dùng image local `cpqa-web:local`, `cpqa-vault:local`;
 bước pull bỏ qua service có cấu hình build. Luôn chạy build trước up sau clone.
 
 Clone CPQA chỉ tải CPQA. Docker mới tải source thư viện trong bước build, nên
@@ -31,7 +37,12 @@ Docker Linux AMD64 là nền tảng được hỗ trợ hiện tại.
 
 ## Cache và đồng bộ artifact
 
-BuildKit lấy Git source bằng `ADD --keep-git-dir=true`, resolve HEAD mỗi lần build
+Ở chế độ release, remote ADD kiểm tra lại metadata trước khi tái sử dụng cache.
+Muốn biên dịch, đặt `CRYPTO_SOURCE=source` rồi chạy `python start.py build`.
+Stage source dùng build argument `CRYPTO_REPOSITORY`, gọi `make shared` rồi
+`make vault`; target Vault upstream hiện yêu cầu shared core đã được build.
+
+Chỉ trong chế độ source này, BuildKit lấy Git qua `ADD --keep-git-dir=true`, resolve HEAD mỗi lần build
 và dùng commit thực tế làm định danh cache. Commit upstream mới sẽ build lại
 crypto dù CPQA không đổi; không cần `--no-cache` để refresh source. HEAD không
 đổi thì tái sử dụng stage crypto. Cache Cargo/Go giảm thời gian build tiếp theo.
@@ -52,7 +63,7 @@ Native library web nằm ở `/opt/cpqa/crypto/lib`, ngoài bind mount `/app` c�
 executable đó để đăng ký đúng SHA256 với Vault.
 
 Update chạy git pull --ff-only và build trước khi recreate các service. Lỗi build
-dừng trước up. Không tải ZIP release, sửa CGO path hay ghi đè source plugin local.
+dừng trước up. Mặc định tải ZIP release, không sửa CGO path hay ghi đè source plugin local.
 Giữ nguyên Vault data, credentials, trust roots, master keys, mounts AC17/TKN20
 và public keys KV. Upstream 6.0.0 có nhánh đọc storage plugin cũ trong
 `plugin/authority.go`; việc theo HEAD không chứng minh mọi version tương lai đều
@@ -72,9 +83,10 @@ docker build --platform linux/amd64 --target crypto-test -f docker/Dockerfile -t
 docker build --platform linux/amd64 --target vault -f docker/Dockerfile -t cpqa-vault-test:latest .
 python tests/smoke_crypto_image.py --image cpqa-vault-test:latest
 python -m unittest discover -s tests -p test_crypto_build.py -v
+python -m unittest discover -s tests -p test_crypto_release.py -v
 ```
 
-`crypto-test` chạy native tests và Go backend tests upstream với crypto thật và
+`crypto-test` chủ động build source rồi chạy native/Go tests upstream với crypto thật và
 dữ liệu giả trong build container. Smoke test tự tạo/xóa container Vault riêng,
 kiểm tra HTTP AC17/TKN20/CoverCrypt có/không chữ ký, allow/deny và thay artifact cũ. Không
 dùng DB/Vault/storage/volume deployment. Các kiểm tra này không chứng minh đọc

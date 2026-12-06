@@ -69,7 +69,7 @@ class AttributeDefinitionSerializer(serializers.ModelSerializer):
     def validate(self, data):
         """Validate allowed_values for enum type"""
         data_type = data.get('data_type', self.instance.data_type if self.instance else 'string')
-        allowed_values = data.get('allowed_values')
+        allowed_values = data.get('allowed_values', self.instance.allowed_values if self.instance else None)
         
         if data_type == 'enum':
             if not allowed_values or not isinstance(allowed_values, list):

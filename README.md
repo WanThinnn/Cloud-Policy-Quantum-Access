@@ -128,11 +128,11 @@ git clone https://github.com/WanThinnn/Cloud-Policy-Quantum-Access.git
 cd Cloud-Policy-Quantum-Access
 
 ```
-Docker automatically fetches the latest crypto source from the upstream Git repository
-and builds both the library and Vault plugin using the upstream Makefile. No
+Docker downloads the matched native library and Vault plugin from the latest stable
+upstream release, verifies its SHA-256, and keeps source compilation opt-in. No
 manual binary/header copying or host C++/Go/Rust toolchain is required. Run
 `python start.py build` before `up` (also with `--prod`); `python start.py update`
-builds the latest upstream source before restarting services. Source build details:
+fetches the selected release before building and restarting services. Build details:
 [English](docs/en/crypto-source-build.md) | [Tiếng Việt](docs/vi/crypto-source-build.md).
 
 ### 3. Environment Configuration

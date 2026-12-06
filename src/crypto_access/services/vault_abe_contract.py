@@ -60,7 +60,22 @@ def parse_public_authority(data, scheme, configuration=None):
         try:
             actual = json.loads(data['config_json'])
             expected = json.loads(configuration.config_json)
-            same_config = json.dumps(actual, sort_keys=True) == json.dumps(expected, sort_keys=True)
+            def normalized(config):
+                dimensions = config['dimensions']
+                if set(config) != {'dimensions'} or not isinstance(dimensions, list):
+                    raise ValueError()
+                names = [dimension['name'] for dimension in dimensions]
+                if len(set(names)) != len(names):
+                    raise ValueError()
+                result = []
+                for dimension in dimensions:
+                    if (set(dimension) != {'name', 'attributes', 'hierarchical'} or
+                            dimension['hierarchical'] is not False or
+                            len(set(dimension['attributes'])) != len(dimension['attributes'])):
+                        raise ValueError()
+                    result.append((dimension['name'], sorted(dimension['attributes'])))
+                return sorted(result)
+            same_config = normalized(actual) == normalized(expected)
         except (KeyError, TypeError, ValueError, AttributeError) as exc:
             raise VaultABEContractError('Invalid Vault CoverCrypt configuration.') from exc
         if not same_config or data.get('mode') != 'hybridized':

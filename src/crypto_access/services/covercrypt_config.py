@@ -115,12 +115,26 @@ def build_covercrypt_configuration() -> CoverCryptConfiguration:
     dimensions.sort(key=lambda dimension: dimension["name"])
     attribute_versions = dict(sorted(attribute_versions.items()))
 
-    fingerprint_payload = {
-        "config": {"dimensions": dimensions},
-        "attribute_versions": attribute_versions,
-    }
-    fingerprint = "sha256:" + hashlib.sha256(canonical_json(fingerprint_payload).encode("ascii")).hexdigest()
-    return CoverCryptConfiguration(dimensions, attribute_versions, fingerprint)
+    return make_configuration(dimensions, attribute_versions)
+
+
+def make_configuration(dimensions, attribute_versions):
+    payload = {"config": {"dimensions": dimensions}, "attribute_versions": attribute_versions}
+    fingerprint = "sha256:" + hashlib.sha256(canonical_json(payload).encode("ascii")).hexdigest()
+    return configuration_from_manifest({**payload, "config_fingerprint": fingerprint})
+
+
+def dimension_values(configuration):
+    return {item['name']: set(item['attributes']) for item in configuration.dimensions}
+
+
+def require_additive_configuration(previous, desired):
+    """Automatic growth cannot remove, rename, or deactivate existing rights."""
+    old, new = dimension_values(previous), dimension_values(desired)
+    if any(name not in new or not values <= new[name] for name, values in old.items()):
+        raise CoverCryptConfigurationError(
+            'CoverCrypt updates support additions only. Restore removed dimensions/values or use authority rotation.'
+        )
 
 
 def manifest_key(keyset_id: str) -> str:

@@ -1,9 +1,29 @@
 # syntax=docker/dockerfile:1
-# One source checkout for both Django's native ABI and the Vault plugin.
+# Default to a verified upstream release; source compilation is opt-in.
+ARG CRYPTO_SOURCE=release
+FROM ubuntu:24.04 AS crypto-release
+ENV LD_LIBRARY_PATH=/opt/cpqa/crypto/lib
+RUN apt-get update && apt-get install -y --no-install-recommends python3 ca-certificates libstdc++6 \
+    && rm -rf /var/lib/apt/lists/*
+ARG CRYPTO_RELEASE_REPOSITORY=WanThinnn/Hybrid-PQ-CP-ABE
+# Use latest or tags/vX.Y.Z. Remote ADD revalidates metadata before cache reuse.
+ARG CRYPTO_RELEASE=latest
+ADD https://api.github.com/repos/${CRYPTO_RELEASE_REPOSITORY}/releases/${CRYPTO_RELEASE} /build/release.json
+COPY docker/fetch-crypto-release.py /build/
+ARG TARGETARCH
+ARG CRYPTO_RELEASE_SHA256=
+RUN python3 /build/fetch-crypto-release.py --metadata /build/release.json \
+    --arch "${TARGETARCH}" --expected-sha256 "${CRYPTO_RELEASE_SHA256}" --output /opt/cpqa/crypto \
+    && ldd /opt/cpqa/crypto/lib/libhybrid-pq-cp-abe.so \
+    && ldd /opt/cpqa/crypto/plugin/vault-plugin-abe \
+    && ! ldd /opt/cpqa/crypto/lib/libhybrid-pq-cp-abe.so | grep 'not found' \
+    && ! ldd /opt/cpqa/crypto/plugin/vault-plugin-abe | grep 'not found'
+
 FROM golang:1.25.7-bookworm AS go-toolchain
 FROM rust:1.89.0-bookworm AS rust-toolchain
-FROM ubuntu:24.04 AS crypto-builder
+FROM ubuntu:24.04 AS crypto-source
 ENV DEBIAN_FRONTEND=noninteractive \
+    LD_LIBRARY_PATH=/opt/cpqa/crypto/lib \
     PATH=/usr/local/go/bin:/usr/local/cargo/bin:$PATH \
     RUSTUP_HOME=/usr/local/rustup \
     CARGO_HOME=/usr/local/cargo
@@ -26,8 +46,11 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/root/.cache/go-build \
     bash /build/build-crypto.sh
 
-# Optional isolated checks with real native crypto, including allow/deny cases.
-FROM crypto-builder AS crypto-checks
+# Select the same matched artifact pair for web, Vault, and exports.
+FROM crypto-${CRYPTO_SOURCE} AS crypto-builder
+
+# Explicit source tests always compile upstream, independently of the default.
+FROM crypto-source AS crypto-checks
 RUN --mount=type=cache,target=/root/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     cd /build/crypto && make -j4 test && \
@@ -112,6 +135,7 @@ RUN pip install --upgrade pip && \
 COPY src/ /app/
 COPY --from=crypto-builder /opt/cpqa/crypto/lib /opt/cpqa/crypto/lib
 COPY --from=crypto-builder /opt/cpqa/crypto/source.env /opt/cpqa/crypto/source.env
+COPY --from=crypto-builder /opt/cpqa/crypto/notices /opt/cpqa/crypto/notices
 COPY --from=tailwind-builder /app/src/theme/static/css/dist /app/theme/static/css/dist
 
 RUN mkdir -p /app/data /app/staticfiles /app/logs

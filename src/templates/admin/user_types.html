@@ -3,6 +3,7 @@
 {% block title %}User Type Management - Admin{% endblock %}
 
 {% block content %}
+{% include 'includes/covercrypt_sync.html' %}
 <div class="space-y-6">
     <!-- Header -->
     <div class="flex justify-between items-center">
@@ -47,6 +48,7 @@
     <div class="bg-white dark:bg-gray-800 rounded-lg p-6 w-full max-w-2xl mx-4 max-h-[90vh] overflow-y-auto">
         <h3 id="modal-title" class="text-lg font-semibold mb-4">Add User Type</h3>
         <form id="user-type-form" class="space-y-4">
+            <div id="user-type-error" class="hidden rounded-md bg-red-50 p-3 text-red-800" role="alert" tabindex="-1"></div>
             <div class="grid grid-cols-2 gap-4">
                 <div>
                     <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Code</label>
@@ -77,7 +79,7 @@
             </div>
             <div class="flex justify-end space-x-3 pt-4">
                 <button type="button" id="cancel-btn" class="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 dark:bg-gray-900">Cancel</button>
-                <button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700">Save</button>
+                <button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 disabled:opacity-50">Save</button>
             </div>
         </form>
     </div>
@@ -223,6 +225,7 @@
         document.getElementById('modal-title').textContent = 'Add User Type';
         const form = document.getElementById('user-type-form');
         form.reset();
+        document.getElementById('user-type-error').classList.add('hidden');
         form.code.readOnly = false;
         form.name.readOnly = false;
         form.code.classList.remove('bg-gray-100', 'dark:bg-gray-600');
@@ -243,6 +246,7 @@
             editingId = id;
             document.getElementById('modal-title').textContent = 'Edit user type';
             const form = document.getElementById('user-type-form');
+            document.getElementById('user-type-error').classList.add('hidden');
             form.code.value = ut.code;
             form.name.value = ut.name;
             form.description.value = ut.description || '';
@@ -273,6 +277,7 @@
             const response = await fetch(`${API_BASE}${id}/`, { method: 'DELETE', headers });
             if (response.ok) {
                 showAlert('Successfully deleted');
+                window.refreshCoverCryptStatus?.();
                 loadUserTypes();
             } else {
                 const data = await response.json();
@@ -288,20 +293,19 @@
         e.preventDefault();
         const form = e.target;
         
-        const permissions = getSelectedPermissions();
-        if (permissions.length === 0) {
-            showAlert('Please select at least one permission', 'error');
-            return;
-        }
-        
         const data = {
             code: form.code.value,
             name: form.name.value,
             description: form.description.value,
-            permissions: permissions,
             is_active: form.is_active.checked
         };
 
+        const errorBox = document.getElementById('user-type-error');
+        const saveButton = form.querySelector('button[type="submit"]');
+        if (saveButton.disabled) return;
+        errorBox.classList.add('hidden');
+        saveButton.disabled = true;
+        saveButton.textContent = 'Saving…';
         try {
             const url = editingId ? `${API_BASE}${editingId}/` : API_BASE;
             const method = editingId ? 'PUT' : 'POST';
@@ -312,14 +316,20 @@
 
             if (response.ok) {
                 showAlert(editingId ? 'Updated successfully' : 'Successfully added');
+                window.refreshCoverCryptStatus?.();
                 document.getElementById('modal').classList.add('hidden');
                 loadUserTypes();
             } else {
-                const err = await response.json();
-                showAlert(JSON.stringify(err), 'error');
+                const err = await response.json().catch(() => null);
+                throw new Error(err ? JSON.stringify(err) : `Save failed (HTTP ${response.status}). Please retry.`);
             }
         } catch (error) {
-            showAlert('Error: ' + error.message, 'error');
+            errorBox.textContent = error.message;
+            errorBox.classList.remove('hidden');
+            errorBox.focus();
+        } finally {
+            saveButton.disabled = false;
+            saveButton.textContent = 'Save';
         }
     });
 

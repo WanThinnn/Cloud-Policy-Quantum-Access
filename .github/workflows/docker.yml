@@ -33,15 +33,23 @@ jobs:
           username: wanthinnn
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Verify Vault plugin contract
-        id: crypto_source
+      - name: Verify released Vault plugin contract
+        id: crypto_release
         run: |
-          repository=https://github.com/WanThinnn/Hybrid-PQ-CP-ABE-Library.git
-          commit=$(git ls-remote "$repository" HEAD | cut -f1)
-          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
-          source="$repository#$commit"
-          echo "source=$source" >> "$GITHUB_OUTPUT"
-          docker build --build-arg "CRYPTO_REPOSITORY=$source" --target vault -f docker/Dockerfile -t cpqa-vault-contract-ci .
+          curl -fsSL --retry 3 https://api.github.com/repos/WanThinnn/Hybrid-PQ-CP-ABE/releases/latest -o /tmp/crypto-release.json
+          python3 - <<'PY'
+          import importlib.util, json, os
+          spec = importlib.util.spec_from_file_location('crypto_release', 'docker/fetch-crypto-release.py')
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          with open('/tmp/crypto-release.json') as source:
+              tag, asset, digest = module.select_asset(json.load(source), 'amd64')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write(f'release=tags/{tag}\nsha256={digest}\n')
+          PY
+          release=$(sed -n 's/^release=//p' "$GITHUB_OUTPUT" | tail -1)
+          digest=$(sed -n 's/^sha256=//p' "$GITHUB_OUTPUT" | tail -1)
+          docker build --build-arg "CRYPTO_RELEASE=$release" --build-arg "CRYPTO_RELEASE_SHA256=$digest" --target vault -f docker/Dockerfile -t cpqa-vault-contract-ci .
           python3 tests/smoke_crypto_image.py --image cpqa-vault-contract-ci
 
       - name: Build & Push Django App to Docker Hub
@@ -51,7 +59,8 @@ jobs:
           file: ./docker/Dockerfile
           target: web
           build-args: |
-            CRYPTO_REPOSITORY=${{ steps.crypto_source.outputs.source }}
+            CRYPTO_RELEASE=${{ steps.crypto_release.outputs.release }}
+            CRYPTO_RELEASE_SHA256=${{ steps.crypto_release.outputs.sha256 }}
           push: true
           platforms: linux/amd64
           tags: |
@@ -67,7 +76,8 @@ jobs:
           file: ./docker/Dockerfile
           target: vault
           build-args: |
-            CRYPTO_REPOSITORY=${{ steps.crypto_source.outputs.source }}
+            CRYPTO_RELEASE=${{ steps.crypto_release.outputs.release }}
+            CRYPTO_RELEASE_SHA256=${{ steps.crypto_release.outputs.sha256 }}
           push: true
           platforms: linux/amd64
           tags: |

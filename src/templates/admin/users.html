@@ -3,6 +3,7 @@
 {% block title %}User & Attribute Management - Admin{% endblock %}
 
 {% block content %}
+{% include 'includes/covercrypt_sync.html' %}
 <div class="space-y-6">
     <!-- Header -->
     <div class="flex justify-between items-center">
@@ -979,6 +980,7 @@ document.addEventListener('DOMContentLoaded', async function() {
             
             if (response.ok) {
                 showAlert('Attribute assigned');
+                window.refreshCoverCryptStatus?.();
                 document.getElementById('attr-select-new').value = '';
                 document.getElementById('attr-value-text').value = '';
                 document.getElementById('attr-modal-error').classList.add('hidden');
