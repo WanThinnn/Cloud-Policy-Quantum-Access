@@ -1,0 +1,50 @@
+name: Check application contracts
+
+on:
+  pull_request:
+  push:
+    branches: ['main']
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  isolated:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: src/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install application test dependencies
+        run: python -m pip install -r src/requirements.txt PyYAML
+      - name: Test deployment helpers and release guards
+        run: python scripts/run_ci_checks.py ci-results/helpers.log -- python -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Test isolated authorization, sessions and crypto contracts
+        working-directory: src
+        run: python ../scripts/run_ci_checks.py ../ci-results/security.log -- python -m django test security_tests --settings=security_tests.settings --noinput
+      - name: Test browser signing, agent setup and catalog synchronization
+        run: python scripts/run_ci_checks.py ci-results/browser.log -- node --test tests/test_pqc_passkey.js tests/test_agent_setup.js tests/test_covercrypt_ui.js src/crypto_agent/extension/background.test.mjs src/crypto_agent/extension/safari-content.test.mjs
+      - name: Build current Tailwind sources
+        working-directory: src/theme/static_src
+        run: |
+          python ../../../scripts/run_ci_checks.py ../../../ci-results/frontend-install.log -- npm ci
+          python ../../../scripts/run_ci_checks.py ../../../ci-results/frontend-build.log -- npm run build
+      - name: Upload application check results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: application-checks-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ci-results/
+          if-no-files-found: warn
+          retention-days: 7

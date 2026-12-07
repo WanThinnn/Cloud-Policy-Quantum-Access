@@ -1,5 +1,13 @@
 # Project context: Cloud Policy Quantum Access
 
+CoverCrypt catalog growth supports the upstream `add_attributes` batch contract
+when advertised, with a 6.2.0 single-value fallback. Verified growth responses
+replace redundant authority reads; pre-write verification, durable intent,
+history and KV CAS recovery remain. Native mode uses the optional batch ABI and
+direct output-buffer copies. Source: `services/covercrypt_growth.py`; regression:
+`security_tests/test_covercrypt_growth.py`. The corresponding upstream source
+candidate is 6.2.1-beta; the Docker release default remains unchanged.
+
 **Current contract boundary (2026-12-06):** CPQA consumes the unmodified upstream native/Vault contract. Docker defaults to the matched Vault plugin/native release package, with explicit source compilation available. Vault authority contract v1 provides large-authority storage, public-key references, read-only recovery, and encryption metadata. Consumers: `services/vault_abe_contract.py`, `services/cpabe_service.py`, and `services/version_crypto.py`. See the paired `docs/{en,vi}/covercrypt-vault-contract.md` guides.
 
 **Vault runtime work (2026-11-17).** The production Compose path mounts a dedicated token file and requires a finite-lived `cpqa-runtime` token. Operator provisioning copies allowlisted metadata into its own KV record. CPQA can use the upstream `decrypt_with_attributes` contract with `VAULT_ABE_INTERNAL_DECRYPT=True`. The endpoint is implemented in the local library checkout and verified with a disposable image. Published-image resolution and production cutover remain separate. See `docker/docker-compose.prod.yml`, `scripts/provision_vault_runtime.py` and `docs/en/vault-runtime.md`.
@@ -8,7 +16,33 @@ The original source review was on 2026-10-25; Docker and CoverCrypt catalog beha
 
 ## Baseline release and feature history
 
-The application baseline is **3.0.0**, according to `VERSION` and `release_note/release_3.0.0.md`. All four release notes in the checkout were reviewed. The table summarizes their published claims; current configuration and implementation limitations are recorded separately below. The upstream crypto library has its own release lifecycle.
+The released comparison baseline is **3.0.0** (`v3.0.0` and `release_note/release_3.0.0.md`). The working-tree `VERSION` is **4.0.0**. The table summarizes the four earlier release notes; current configuration and implementation limitations are recorded separately below. The upstream crypto library has its own release lifecycle.
+
+The 4.0.0 source changelog is `release_note/release_4.0.0.md`; its presence and the
+working-tree version do not establish that a release has been published.
+
+## CI and release gates
+
+- `.github/workflows/application-checks.yml` runs on pull requests, main pushes,
+  manual dispatch and reusable calls. It runs deployment-helper tests, the
+  isolated `security_tests` Django suite, browser/extension tests and Tailwind
+  builds with Python 3.12 and Node 20. Test settings never load deployment `.env`.
+- `.github/workflows/docker.yml` calls these checks before publishing. Its
+  `scripts/check_release.py` guard requires matching tag/`VERSION` and non-empty
+  release notes. One upstream release tag/digest supplies both images. Vault
+  image smoke and `tests/smoke_vault_contract.py` disposable Raft integration
+  (external and internal decryption modes) precede application/Vault image
+  publication; the target remains Linux AMD64.
+- `.github/workflows/crypto-agent-checks.yml` and `crypto-agent.yml` retain the
+  Windows/Linux/Intel-Mac/Apple-silicon matrix and separate agent version/tags.
+  Their browser checks use Node 20 and include agent setup; source filters cover
+  the related browser and server protocol files. OS credential-store tests and
+  packaged-agent verification still require their corresponding CI platforms.
+- All four workflows accept manual dispatch. Manual Docker builds export verified
+  images as a tar archive; agent builds upload installers; check workflows upload
+  logs through `scripts/run_ci_checks.py`, preserving failed exit codes. Docker
+  login/push and GitHub Release publication require tag-push events. Manual runs
+  cannot publish, including when dispatched against an existing tag.
 
 | Release note | Announced changes and implications for continued development |
 | --- | --- |
@@ -27,7 +61,7 @@ The system manages and shares files using attribute policies, CP-ABE plus symmet
 - Docker uses Ubuntu 24.04/Python 3.12 and Node 20 for CSS builds: `docker/Dockerfile`. This describes the container environment, not support for every other Python version.
 - The frontend uses Django templates, plain JavaScript, and Tailwind 4/PostCSS: `src/templates/`, `src/static/js/`, `src/theme/static_src/package.json`.
 - With Nginx, Tailwind requires `npm run build` followed by `collectstatic`. Built source CSS is under `theme/static/css/dist`; served files live in the `STATIC_ROOT` volume. Nginx caches static assets for 30 days. The base template versions the `tailwind_css` URL. Production workers cache templates and must reload after base/include changes. Sources: `src/templates/base.html`, `src/config/settings/base.py`, `docker/Dockerfile`, `nginx/conf.d/django.conf.template`.
-- App `VERSION` is `3.0.0`; the CSS package is `4.2.0`. The upstream latest stable release inspected on 2026-12-06 is `v6.2.0`. Docker records the selected release/digest or source commit/version in `/opt/cpqa/crypto/source.env`. These versions describe different components.
+- App `VERSION` is `4.0.0`; the CSS package is `4.2.0`. The upstream latest stable release inspected on 2026-12-06 is `v6.2.0`. Docker records the selected release/digest or source commit/version in `/opt/cpqa/crypto/source.env`. These versions describe different components.
 - Docker defaults to the upstream Vault release ZIP containing the matched native library and plugin. `CRYPTO_SOURCE=source` explicitly selects compilation of unmodified upstream Git HEAD. `src/lib/` and `src/vault-plugin/` do not vendor source, headers, or binaries. Sources: `docker/Dockerfile`, `docker/fetch-crypto-release.py`, `docker/build-crypto.sh`.
 
 ## Source map

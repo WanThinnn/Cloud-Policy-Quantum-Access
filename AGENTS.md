@@ -3,7 +3,7 @@
 ## Read before editing
 
 - Read [FACTS.md](FACTS.md) for architecture, configuration, limitations, and source locations.
-- The current baseline is release **3.0.0** (`VERSION`, `release_note/release_3.0.0.md`). For functional changes, also read the relevant release notes from 2.1.0 -> 2.2.0 -> 2.3.0 -> 3.0.0 and compare them with `start.py`. Do not substitute an older release's quick start or namespace for current configuration.
+- The released comparison baseline is **3.0.0**; the working-tree `VERSION` and source changelog target **4.0.0** (`release_note/release_4.0.0.md`). For functional changes, read the relevant release notes from 2.1.0 -> 2.2.0 -> 2.3.0 -> 3.0.0 -> 4.0.0 and compare them with `start.py`. Do not infer publication from a version file or substitute an older release's quick start/namespace for current configuration.
 - Read directly relevant files before drawing conclusions. Prefer current implementation, routes, migrations, and configuration when they differ from READMEs or specifications.
 - On the project owner's machine, also read `C:\Users\WanThinnn\.codex\RTK.md` if present. Its current rule requires every shell command to start with `rtk`; use `rtk proxy <command>` for unfiltered execution. This personal Windows path is not an application dependency.
 - At task intake, run `rtk git status --short`. Preserve existing user changes. Do not commit, push, release, or deploy unless the task requests it.

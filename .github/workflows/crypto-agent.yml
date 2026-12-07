@@ -9,10 +9,6 @@ on:
         description: Upstream SDK tag (blank resolves the latest release once for every platform)
         required: false
         type: string
-      publish:
-        description: Publish verified installers to GitHub Releases
-        type: boolean
-        default: true
 
 permissions:
   contents: read
@@ -46,7 +42,7 @@ jobs:
           if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version):
               raise SystemExit('Invalid agent version')
           tag = 'crypto-agent-v' + version
-          if os.environ['GITHUB_REF_TYPE'] == 'tag' and os.environ['GITHUB_REF_NAME'] != tag:
+          if os.environ['GITHUB_EVENT_NAME'] == 'push' and os.environ['GITHUB_REF_NAME'] != tag:
               raise SystemExit('Git tag must match Cargo.toml version')
           upstream = os.environ.get('REQUESTED_UPSTREAM', '')
           if not upstream:
@@ -88,6 +84,9 @@ jobs:
           python-version: '3.12'
       - name: Select Rust toolchain
         run: rustup default 1.89.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
       - name: Install Linux services
         if: runner.os == 'Linux'
         run: |
@@ -96,10 +95,10 @@ jobs:
           sudo bash src/crypto_agent/install/install-linux-policy.sh
       - name: Test OS adapters and real credential storage
         run: |
-          cargo test --locked --manifest-path src/crypto_agent/Cargo.toml --all-targets
-          python src/crypto_agent/test_os_keyring.py
+          python scripts/run_ci_checks.py ci-results/adapters.log -- cargo test --locked --manifest-path src/crypto_agent/Cargo.toml --all-targets
+          python scripts/run_ci_checks.py ci-results/keyring.log -- python src/crypto_agent/test_os_keyring.py
       - name: Test extension message authorization
-        run: node --test tests/test_pqc_passkey.js src/crypto_agent/extension/background.test.mjs src/crypto_agent/extension/safari-content.test.mjs
+        run: python scripts/run_ci_checks.py ci-results/browser.log -- node --test tests/test_pqc_passkey.js tests/test_agent_setup.js src/crypto_agent/extension/background.test.mjs src/crypto_agent/extension/safari-content.test.mjs
       - name: Build universal installer
         env:
           UPSTREAM_TAG: ${{ needs.prepare.outputs.upstream_tag }}
@@ -116,10 +115,18 @@ jobs:
           name: crypto-agent-${{ matrix.target }}
           path: src/crypto_agent/target/distribution
           if-no-files-found: error
+      - name: Upload agent build check results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-build-results-${{ matrix.target }}-${{ github.run_id }}
+          path: ci-results/
+          if-no-files-found: warn
+          retention-days: 7
 
   publish:
     needs: [prepare, build]
-    if: github.event_name == 'push' || inputs.publish
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/crypto-agent-v')
     runs-on: ubuntu-22.04
     permissions:
       contents: write

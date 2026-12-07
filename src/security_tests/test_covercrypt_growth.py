@@ -2,6 +2,7 @@
 import copy
 import hashlib
 import json
+import requests
 from unittest.mock import Mock, patch
 
 from django.contrib.auth.models import User
@@ -54,8 +55,11 @@ class GrowthTests(SimpleTestCase):
             else:
                 operation = url.rsplit('/', 1)[-1]
                 fields = ['dimension_json'] if operation == 'add_dimension' else ['dimension', 'attribute']
+                properties = {name: {'type': 'string'} for name in fields}
+                if operation == 'add_attributes':
+                    properties = {'dimension': {'type': 'string'}, 'attributes': {'type': 'array', 'items': {'type': 'string'}}}
                 response.json.return_value = {'openapi': {'paths': {f'/{operation}': {'post': {'requestBody': {
-                    'content': {'application/json': {'schema': {'properties': {name: {'type': 'string'} for name in fields}}}}
+                    'content': {'application/json': {'schema': {'properties': properties}}}
                 }}}}}}
             return response
 
@@ -67,6 +71,8 @@ class GrowthTests(SimpleTestCase):
             payload = kwargs['json']
             if url.endswith('/add_attribute'):
                 next(item for item in config['dimensions'] if item['name'] == payload['dimension'])['attributes'].append(payload['attribute'])
+            elif url.endswith('/add_attributes'):
+                next(item for item in config['dimensions'] if item['name'] == payload['dimension'])['attributes'].extend(payload['attributes'])
             else:
                 config['dimensions'].append(json.loads(payload['dimension_json']))
             self.actual['config_json'] = json.dumps(config)
@@ -76,7 +82,9 @@ class GrowthTests(SimpleTestCase):
             if self.fail_publication:
                 self.vault.compare_and_put_secrets.return_value = False
                 self.vault.compare_and_put_secrets.side_effect = lambda expected, values: False
-            return Mock(status_code=200)
+            response = Mock(status_code=200)
+            response.json.return_value = {'data': copy.deepcopy(self.actual)}
+            return response
 
         for target, replacement in (
             ('crypto_access.services.cpabe_service.vault_service', self.vault),
@@ -122,6 +130,52 @@ class GrowthTests(SimpleTestCase):
             growth.update_catalog(desired=configuration(('finance',)))
         self.put.assert_not_called()
         self.vault.compare_and_put_secrets.assert_not_called()
+
+    def test_batch_values_commit_one_revision_and_reuse_verified_response(self):
+        growth.update_catalog(desired=configuration(('it', 'finance', 'sales')))
+        self.assertEqual(self.put_calls, ['add_attributes'])
+        self.assertEqual(self.actual['revision'], 2)
+        self.assertEqual(sum(call.args[0].endswith('/authority') for call in self.get.call_args_list), 2)
+        self.assertEqual(sum(call.args[0].endswith('/add_attributes') for call in self.get.call_args_list), 1)
+
+    def test_batch_unavailable_uses_existing_single_value_contract(self):
+        original_get = self.get.side_effect
+        self.get.side_effect = lambda url, **kwargs: Mock(status_code=404) if url.endswith('/add_attributes') else original_get(url, **kwargs)
+        growth.update_catalog(desired=configuration(('it', 'finance', 'sales')))
+        self.assertEqual(self.put_calls, ['add_attribute', 'add_attribute'])
+        self.assertEqual(self.actual['revision'], 3)
+
+    def test_lost_batch_response_reads_back_without_duplicate_growth(self):
+        original_put = self.put.side_effect
+        def lost_response(url, **kwargs):
+            original_put(url, **kwargs)
+            raise requests.Timeout('synthetic lost response')
+        self.put.side_effect = lost_response
+        growth.update_catalog(desired=configuration(('it', 'finance', 'sales')))
+        self.assertEqual(self.put_calls, ['add_attributes'])
+        self.assertIsNone(self.state[growth.GROWTH_KEY])
+
+    def test_changed_signer_in_success_response_is_rejected(self):
+        original_put = self.put.side_effect
+        def changed_signer(url, **kwargs):
+            response = original_put(url, **kwargs)
+            response.json.return_value['data']['pqc_public_key'] = 'dGFtcGVyZWQ='
+            return response
+        self.put.side_effect = changed_signer
+        with self.assertRaises(crypto.CPABEError):
+            growth.update_catalog(desired=configuration(('it', 'finance')))
+        self.assertIsNotNone(self.state[growth.GROWTH_KEY])
+
+    def test_batch_journal_recovers_after_metadata_cas_failure(self):
+        self.fail_publication = True
+        desired = configuration(('it', 'finance', 'sales'))
+        with self.assertRaises(crypto.CPABEError):
+            growth.update_catalog(desired=desired)
+        self.vault.compare_and_put_secrets.side_effect = self.compare
+        self.fail_publication = False
+        growth.update_catalog(desired=desired)
+        self.assertEqual(self.put_calls, ['add_attributes'])
+        self.assertIsNone(self.state[growth.GROWTH_KEY])
 
     def test_unknown_historical_identity_is_denied(self):
         with self.assertRaises(crypto.CPABEError):

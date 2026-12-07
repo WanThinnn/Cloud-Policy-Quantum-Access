@@ -6,12 +6,28 @@ on:
       - 'src/crypto_agent/**'
       - 'src/crypto_access/services/agent_releases.py'
       - 'tests/test_agent_distribution.py'
+      - 'tests/test_agent_setup.js'
+      - 'tests/test_pqc_passkey.js'
+      - 'src/static/js/crypto-agent.js'
+      - 'src/static/js/pqc-manager.js'
+      - 'src/templates/accounts/keys.html'
+      - 'src/crypto_access/services/native_signing.py'
+      - 'src/crypto_access/services/agent_packages.py'
+      - 'scripts/run_ci_checks.py'
       - '.github/workflows/crypto-agent*.yml'
   push:
     paths:
       - 'src/crypto_agent/**'
       - 'src/crypto_access/services/agent_releases.py'
       - 'tests/test_agent_distribution.py'
+      - 'tests/test_agent_setup.js'
+      - 'tests/test_pqc_passkey.js'
+      - 'src/static/js/crypto-agent.js'
+      - 'src/static/js/pqc-manager.js'
+      - 'src/templates/accounts/keys.html'
+      - 'src/crypto_access/services/native_signing.py'
+      - 'src/crypto_access/services/agent_packages.py'
+      - 'scripts/run_ci_checks.py'
       - '.github/workflows/crypto-agent*.yml'
   workflow_dispatch:
 
@@ -36,6 +52,9 @@ jobs:
           python-version: '3.12'
       - name: Select Rust toolchain
         run: rustup default 1.89.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
       - name: Install Linux services
         if: runner.os == 'Linux'
         run: |
@@ -43,16 +62,24 @@ jobs:
           sudo apt-get install --no-install-recommends -y gnome-keyring
           sudo bash src/crypto_agent/install/install-linux-policy.sh
       - name: Test adapters and native message framing
-        run: cargo test --locked --manifest-path src/crypto_agent/Cargo.toml --all-targets
+        run: python scripts/run_ci_checks.py ci-results/adapters.log -- cargo test --locked --manifest-path src/crypto_agent/Cargo.toml --all-targets
       - name: Test actual OS credential storage
-        run: python src/crypto_agent/test_os_keyring.py
+        run: python scripts/run_ci_checks.py ci-results/keyring.log -- python src/crypto_agent/test_os_keyring.py
       - name: Check Linux authority policy
         if: runner.os == 'Linux'
-        run: cargo test --locked --manifest-path src/crypto_agent/Cargo.toml --lib installed_polkit_requires_a_fresh_challenge -- --ignored
+        run: python scripts/run_ci_checks.py ci-results/polkit.log -- cargo test --locked --manifest-path src/crypto_agent/Cargo.toml --lib installed_polkit_requires_a_fresh_challenge -- --ignored
       - name: Link Safari bridge with LocalAuthentication
         if: runner.os == 'macOS'
-        run: cargo rustc --locked --manifest-path src/crypto_agent/Cargo.toml --lib --crate-type cdylib
+        run: python scripts/run_ci_checks.py ci-results/safari-link.log -- cargo rustc --locked --manifest-path src/crypto_agent/Cargo.toml --lib --crate-type cdylib
       - name: Test browser message authorization
-        run: node --test tests/test_pqc_passkey.js src/crypto_agent/extension/background.test.mjs src/crypto_agent/extension/safari-content.test.mjs
+        run: python scripts/run_ci_checks.py ci-results/browser.log -- node --test tests/test_pqc_passkey.js tests/test_agent_setup.js src/crypto_agent/extension/background.test.mjs src/crypto_agent/extension/safari-content.test.mjs
       - name: Test release catalog and package integrity
-        run: python -m unittest discover -s tests -p test_agent_distribution.py -v
+        run: python scripts/run_ci_checks.py ci-results/distribution.log -- python -m unittest discover -s tests -p test_agent_distribution.py -v
+      - name: Upload platform check results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crypto-agent-checks-${{ matrix.os }}-${{ github.run_id }}
+          path: ci-results/
+          if-no-files-found: warn
+          retention-days: 7

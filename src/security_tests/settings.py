@@ -29,6 +29,9 @@ CACHES = {'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'
 PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 REST_FRAMEWORK = {'DEFAULT_AUTHENTICATION_CLASSES': [], 'DEFAULT_THROTTLE_CLASSES': []}
+# Match production before SimpleJWT modules cache their imported API settings.
+# A later class-level override alone makes refresh tests depend on import order.
+SIMPLE_JWT = {'ROTATE_REFRESH_TOKENS': True, 'BLACKLIST_AFTER_ROTATION': True}
 MEDIA_ROOT = Path(_sandbox.name) / 'media'
 STORAGE_VENDOR = 'local_disk'
 MEDIA_URL = '/media/'

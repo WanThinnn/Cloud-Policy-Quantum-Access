@@ -87,6 +87,20 @@ The default production runtime policy is read-only for public metadata: an
 operator must deliberately grant this workflow before it can run there.
 No growth workflow changes deployment credentials or calls setup.
 
+With matched upstream 6.2.1-beta or newer source artifacts, multiple new values
+for an existing dimension use `add_attributes` in batches of at most 256.
+CPQA checks the advertised OpenAPI contract first; an absent batch endpoint
+falls back to `add_attribute` for 6.2.0 compatibility. Operators must grant
+access to the batch endpoint explicitly. The production runtime policy remains
+unchanged. A new dimension already includes all its values in one call.
+
+Successful growth responses undergo the same configuration and identity checks
+as authority reads. CPQA reuses a verified response and skips the final redundant
+read, while preserving the pre-write verification and KV intent/CAS recovery.
+Missing responses still trigger a read to verify the exact committed step.
+Native mode selects the batch ABI when available and copies output buffers
+directly, without constructing a Python list for every key byte.
+
 Vault growth records an intent before each call. It verifies the exact next
 revision/configuration/signing identity before atomically publishing metadata,
 so retry can recover a lost response without repeating setup. Retained additive

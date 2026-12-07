@@ -80,6 +80,18 @@ Vault ghi intent trước từng bước, kiểm tra revision/config/verifier r�
 metadata bằng CAS. Lịch sử successor giữ ánh xạ thuộc tính và verifier của file cũ.
 Không chạy lại setup, đổi credentials hoặc tự cấp quyền mới cho user.
 
+Với artifact source upstream 6.2.1-beta hoặc mới hơn, nhiều value mới trong một
+dimension dùng `add_attributes`, tối đa 256 value mỗi lần. CPQA kiểm tra OpenAPI
+trước; nếu endpoint batch chưa tồn tại thì dùng `add_attribute` để tương thích
+6.2.0. Operator phải cấp quyền cho endpoint batch; policy runtime production
+không tự thay đổi. Dimension mới vốn đã gửi toàn bộ value trong một lần gọi.
+
+Response growth được kiểm tra config và identity giống response đọc authority.
+CPQA tái sử dụng response đã xác minh và bỏ lượt đọc cuối bị trùng, vẫn giữ kiểm
+tra trước khi ghi cùng intent/CAS để phục hồi. Nếu mất response, app đọc lại để
+xác minh đúng bước đã commit. Native chọn ABI batch khi có và copy trực tiếp
+buffer đầu ra, tránh tạo danh sách Python cho từng byte khóa.
+
 Xóa/đổi tên dimension hoặc giá trị, thay hierarchy/mode và xoay khóa cần kế hoạch
 di chuyển riêng. Khi danh mục chưa đồng bộ, mã hóa mới bị chặn bởi schema mismatch.
 
