@@ -15,4 +15,4 @@ Important notes:
 - If you did not attempt to log in, please ignore this email and consider changing your password immediately.
 
 Best regards,
-Cloud Policy Crypto Access
+Cloud Policy Quantum Access

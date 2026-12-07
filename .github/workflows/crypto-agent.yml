@@ -6,7 +6,11 @@ on:
   workflow_dispatch:
     inputs:
       upstream_tag:
-        description: Upstream SDK tag (blank resolves the latest release once for every platform)
+        description: Published SDK tag (leave blank when using sdk_run_id)
+        required: false
+        type: string
+      sdk_run_id:
+        description: Beta SDK artifact - successful upstream release.yml run ID using VERSION-DEV
         required: false
         type: string
 
@@ -34,9 +38,11 @@ jobs:
         id: metadata
         env:
           REQUESTED_UPSTREAM: ${{ inputs.upstream_tag }}
+          SDK_RUN_ID: ${{ inputs.sdk_run_id }}
+          GH_TOKEN: ${{ secrets.UPSTREAM_ACTIONS_TOKEN }}
         shell: python
         run: |
-          import json, os, re, tomllib, urllib.request
+          import json, os, re, sys, tomllib, urllib.request
           from pathlib import Path
           version = tomllib.loads(Path('src/crypto_agent/Cargo.toml').read_text())['package']['version']
           if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version):
@@ -45,17 +51,36 @@ jobs:
           if os.environ['GITHUB_EVENT_NAME'] == 'push' and os.environ['GITHUB_REF_NAME'] != tag:
               raise SystemExit('Git tag must match Cargo.toml version')
           upstream = os.environ.get('REQUESTED_UPSTREAM', '')
-          if not upstream:
+          run_id = os.environ.get('SDK_RUN_ID', '').strip()
+          if run_id:
+              if upstream or os.environ['GITHUB_EVENT_NAME'] != 'workflow_dispatch':
+                  raise SystemExit('sdk_run_id is for artifact-only manual builds; leave upstream_tag blank')
+              sys.path.insert(0, 'src/crypto_agent')
+              from upstream_artifacts import resolve_sdk_run
+              selection = resolve_sdk_run(run_id)
+              Path('build').mkdir(exist_ok=True)
+              Path('build/sdk-selection.json').write_text(json.dumps(selection, indent=2) + '\n')
+              upstream = 'v' + selection['version']
+          elif not upstream:
               request = urllib.request.Request('https://api.github.com/repos/WanThinnn/Hybrid-PQ-CP-ABE/releases/latest',
                                                headers={'User-Agent': 'CPQA-Crypto-Agent'})
               with urllib.request.urlopen(request, timeout=30) as response:
                   upstream = json.load(response)['tag_name']
-          if not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', upstream):
+          if not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?', upstream):
               raise SystemExit('Invalid upstream release tag')
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               output.write(f'upstream_tag={upstream}\nrelease_tag={tag}\n')
+      - name: Share pinned upstream artifact selection
+        if: inputs.sdk_run_id != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: upstream-sdk-selection
+          path: build/sdk-selection.json
+          if-no-files-found: error
       - name: Test release integrity checks
         run: python -m unittest discover -s tests -p test_agent_distribution.py -v
+      - name: Test upstream SDK artifact validation
+        run: python -m unittest discover -s tests -p test_upstream_artifacts.py -v
 
   build:
     needs: prepare
@@ -99,15 +124,31 @@ jobs:
           python scripts/run_ci_checks.py ci-results/keyring.log -- python src/crypto_agent/test_os_keyring.py
       - name: Test extension message authorization
         run: python scripts/run_ci_checks.py ci-results/browser.log -- node --test tests/test_pqc_passkey.js tests/test_agent_setup.js src/crypto_agent/extension/background.test.mjs src/crypto_agent/extension/safari-content.test.mjs
+      - name: Download pinned upstream selection
+        if: inputs.sdk_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: upstream-sdk-selection
+          path: build
+      - name: Prepare SDK beta from upstream Actions artifact
+        if: inputs.sdk_run_id != ''
+        env:
+          GH_TOKEN: ${{ secrets.UPSTREAM_ACTIONS_TOKEN }}
+        run: python src/crypto_agent/upstream_artifacts.py --selection build/sdk-selection.json --output-dir src/crypto_agent/target/upstream/ci
       - name: Build universal installer
         env:
           UPSTREAM_TAG: ${{ needs.prepare.outputs.upstream_tag }}
+          SDK_RUN_ID: ${{ inputs.sdk_run_id }}
         shell: python
         run: |
           import os, subprocess, sys
-          subprocess.run([sys.executable, 'src/crypto_agent/package_agent.py', '--universal',
-                          '--ref', os.environ['UPSTREAM_TAG'],
-                          '--output-dir', 'src/crypto_agent/target/distribution'], check=True)
+          command = [sys.executable, 'src/crypto_agent/package_agent.py', '--universal',
+                     '--output-dir', 'src/crypto_agent/target/distribution']
+          if os.environ.get('SDK_RUN_ID'):
+              command += ['--runtime-dir', 'src/crypto_agent/target/upstream/ci']
+          else:
+              command += ['--ref', os.environ['UPSTREAM_TAG']]
+          subprocess.run(command, check=True)
       - name: Verify packaged Native Messaging and upstream ML-DSA
         run: python src/crypto_agent/src/test/test_packaged_agent.py src/crypto_agent/target/distribution ${{ matrix.target }}
       - uses: actions/upload-artifact@v4

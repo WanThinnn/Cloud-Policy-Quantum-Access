@@ -113,6 +113,22 @@ class WorkflowCoverageTests(unittest.TestCase):
             else:
                 self.assertTrue(fnmatch.fnmatch(artifact['name'], pattern))
 
+    def test_beta_sdk_selection_is_shared_across_the_agent_matrix(self):
+        workflow = self.workflow('crypto-agent.yml')
+        events = workflow.get('on', workflow.get(True))
+        self.assertEqual(events['workflow_dispatch']['inputs']['sdk_run_id']['type'], 'string')
+        prepare = workflow['jobs']['prepare']['steps']
+        upload = next(step for step in prepare if step.get('name') == 'Share pinned upstream artifact selection')
+        self.assertEqual(upload['with']['name'], 'upstream-sdk-selection')
+        build = workflow['jobs']['build']['steps']
+        download = next(step for step in build if step.get('name') == 'Download pinned upstream selection')
+        self.assertEqual(download['with']['name'], upload['with']['name'])
+        stage = next(step for step in build if step.get('name') == 'Prepare SDK beta from upstream Actions artifact')
+        self.assertIn('upstream_artifacts.py', stage['run'])
+        self.assertIn('UPSTREAM_ACTIONS_TOKEN', stage['env']['GH_TOKEN'])
+        package = next(step for step in build if step.get('name') == 'Build universal installer')
+        self.assertIn('--runtime-dir', package['run'])
+
 
 class CheckReportTests(unittest.TestCase):
     def test_report_retains_output_and_failure_status(self):

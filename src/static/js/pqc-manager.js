@@ -94,7 +94,7 @@ class PqcManager {
             const credential = await navigator.credentials.create({
                 publicKey: {
                     challenge: crypto.getRandomValues(new Uint8Array(32)),
-                    rp: { name: "Cloud Policy Crypto Access", id: rpId },
+                    rp: { name: "Cloud Policy Quantum Access", id: rpId },
                     user: {
                         id: crypto.getRandomValues(new Uint8Array(16)),
                         name: `${username} (Signature)`,

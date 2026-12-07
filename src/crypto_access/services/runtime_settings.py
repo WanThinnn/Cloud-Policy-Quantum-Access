@@ -18,7 +18,7 @@ SAFE_DEFAULTS = {
     'CPABE_ENCRYPT_PER_MINUTE': 5, 'CPABE_DECRYPT_PER_MINUTE': 10,
     'EMAIL_DELIVERY_MODE': 'smtp', 'EMAIL_HOST': 'smtp.gmail.com', 'EMAIL_PORT': 587,
     'EMAIL_HOST_USER': '', 'EMAIL_SECURITY': 'starttls', 'DEFAULT_FROM_EMAIL': '',
-    'EMAIL_TIMEOUT_SECONDS': 10, 'WEBAUTHN_RP_NAME': 'Cloud Policy Crypto Access',
+    'EMAIL_TIMEOUT_SECONDS': 10, 'WEBAUTHN_RP_NAME': 'Cloud Policy Quantum Access',
 }
 
 

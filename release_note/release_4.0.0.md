@@ -42,7 +42,7 @@ IACR publication records.
 - **Vault runtime identity:** Production configuration supports a separate, finite-lived application token and optional internal decryption without exporting intermediate user keys to Django.
 - **Safer updates:** `start.py update` builds before restarting and preserves existing volumes. Dual-stack Gunicorn/Nginx connectivity retains IPv6 support.
 - **Release checks:** Application, browser and deployment regressions gate Docker publication. Tags must match `VERSION` and a non-empty release note; real Vault/Raft contract tests precede image publication. Agent installers retain their separate platform workflow.
-- **Manual verification builds:** Every workflow supports manual runs that upload artifacts or check logs. Manual runs do not push Docker images or create GitHub Releases; publication requires a matching release-tag push.
+- **Manual verification builds:** Workflows upload artifacts or check logs without publishing. Crypto Agent can consume upstream beta SDK artifacts through `sdk_run_id`; publication requires a matching release-tag push.
 
 ---
 

@@ -116,7 +116,7 @@ PASSWORD_HASHERS = [
 
 # WebAuthn / Passkey Configuration
 WEBAUTHN_RP_ID = os.environ.get('WEBAUTHN_RP_ID', 'localhost')
-WEBAUTHN_RP_NAME = os.environ.get('WEBAUTHN_RP_NAME', 'Cloud Policy Crypto Access')
+WEBAUTHN_RP_NAME = os.environ.get('WEBAUTHN_RP_NAME', 'Cloud Policy Quantum Access')
 WEBAUTHN_ORIGIN = os.environ.get('WEBAUTHN_ORIGIN', 'http://localhost:8000')
 
 
@@ -233,7 +233,7 @@ DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL') or EMAIL_HOST_USER
 
 # WebAuthn Configuration
 WEBAUTHN_RP_ID = os.environ.get('WEBAUTHN_RP_ID', 'cloudsafe.cyberfortress.local')
-WEBAUTHN_RP_NAME = os.environ.get('WEBAUTHN_RP_NAME', 'Cloud Policy Crypto Access')
+WEBAUTHN_RP_NAME = os.environ.get('WEBAUTHN_RP_NAME', 'Cloud Policy Quantum Access')
 WEBAUTHN_ORIGIN = os.environ.get('WEBAUTHN_ORIGIN', 'https://cloudsafe.cyberfortress.local')
 
 # Logging configuration

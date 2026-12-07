@@ -14,7 +14,7 @@ import tempfile
 from urllib.parse import urlsplit
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from prepare_upstream import ROOT, TARGETS, native_target, sha256
+from prepare_upstream import ROOT, TARGETS, WINDOWS_BRIDGES, native_target, sha256
 from safari_package import build_safari_app
 
 
@@ -56,7 +56,16 @@ def package(root, runtime, exe, config, target, output, hostname, args):
     system, arch = target
     if (manifest["platform"], manifest["arch"]) != target:
         raise ValueError("The upstream bundle does not match this build target.")
-    for library in TARGETS[target][1]:
+    libraries = set(manifest['libraries'])
+    required = set(TARGETS[target][1])
+    if system == 'windows':
+        bridges = libraries.intersection(WINDOWS_BRIDGES)
+        if len(bridges) != 1:
+            raise ValueError('The upstream Windows bundle must contain its matching runtime DLL.')
+        required.update(bridges)
+    if libraries != required:
+        raise ValueError('Unexpected or missing upstream runtime libraries.')
+    for library in libraries:
         if sha256(runtime / library) != manifest["libraries"].get(library):
             raise ValueError(f"Upstream library failed verification: {library}.")
     bundle = root / "package"

@@ -6,6 +6,7 @@ on:
       - 'src/crypto_agent/**'
       - 'src/crypto_access/services/agent_releases.py'
       - 'tests/test_agent_distribution.py'
+      - 'tests/test_upstream_artifacts.py'
       - 'tests/test_agent_setup.js'
       - 'tests/test_pqc_passkey.js'
       - 'src/static/js/crypto-agent.js'
@@ -20,6 +21,7 @@ on:
       - 'src/crypto_agent/**'
       - 'src/crypto_access/services/agent_releases.py'
       - 'tests/test_agent_distribution.py'
+      - 'tests/test_upstream_artifacts.py'
       - 'tests/test_agent_setup.js'
       - 'tests/test_pqc_passkey.js'
       - 'src/static/js/crypto-agent.js'
@@ -74,7 +76,9 @@ jobs:
       - name: Test browser message authorization
         run: python scripts/run_ci_checks.py ci-results/browser.log -- node --test tests/test_pqc_passkey.js tests/test_agent_setup.js src/crypto_agent/extension/background.test.mjs src/crypto_agent/extension/safari-content.test.mjs
       - name: Test release catalog and package integrity
-        run: python scripts/run_ci_checks.py ci-results/distribution.log -- python -m unittest discover -s tests -p test_agent_distribution.py -v
+        run: |
+          python scripts/run_ci_checks.py ci-results/distribution.log -- python -m unittest discover -s tests -p test_agent_distribution.py -v
+          python scripts/run_ci_checks.py ci-results/upstream-artifacts.log -- python -m unittest discover -s tests -p test_upstream_artifacts.py -v
       - name: Upload platform check results
         if: always()
         uses: actions/upload-artifact@v4

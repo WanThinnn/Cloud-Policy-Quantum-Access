@@ -22,12 +22,13 @@ API = f"https://api.github.com/repos/{REPO}"
 ROOT = Path(__file__).resolve().parent
 LIBRARY = "libhybrid-pq-cp-abe"
 TARGETS = {
-    ("windows", "x86_64"): ("win", (f"{LIBRARY}.dll", "libcpabe_tkn20.dll")),
+    ("windows", "x86_64"): ("win", (f"{LIBRARY}.dll",)),
     ("linux", "x86_64"): ("linux", (f"{LIBRARY}.so",)),
     ("macos", "arm64"): ("macos", (f"{LIBRARY}.dylib",)),
     ("macos", "x86_64"): ("macos", (f"{LIBRARY}.dylib",)),
 }
 TAG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?")
+WINDOWS_BRIDGES = ('libcircl_ffi.dll', 'libcpabe_tkn20.dll')
 
 
 def native_target():
@@ -104,6 +105,11 @@ def source_archive(checkout, system, label, arch, ref, jobs):
 def stage_runtime(archive, staging, libraries):
     root = archive.stem
     with zipfile.ZipFile(archive) as package:
+        if f'{LIBRARY}.dll' in libraries:
+            bridges = [name for name in WINDOWS_BRIDGES if f'{root}/lib/{name}' in package.namelist()]
+            if len(bridges) != 1:
+                raise ValueError('Windows SDK must contain one supported CIRCL/TKN20 runtime DLL.')
+            libraries = (*libraries, bridges[0])
         for library in libraries:
             with package.open(f"{root}/lib/{library}") as source, (staging / library).open("xb") as output:
                 shutil.copyfileobj(source, output)

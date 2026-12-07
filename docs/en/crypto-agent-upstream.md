@@ -24,12 +24,36 @@ Pin releases for controlled rollout and retain the recorded hash.
 
 The default output is `src/crypto_agent/target/upstream/<platform>-<arch>`.
 The output directory must be new. The bundle contains the platform shared library,
-`libcpabe_tkn20.dll` on Windows, upstream redistribution notices, and
+the matching Windows bridge (`libcircl_ffi.dll` or the older `libcpabe_tkn20.dll`), upstream redistribution notices, and
 `upstream-manifest.json`. The manifest records the release tag or resolved Git
 commit, archive SHA-256, platform, and individual runtime library hashes. Keep
 the runtime libraries beside the agent executable as required by the FFI loader.
 Windows also requires the MSVC runtime. This command prepares the library bundle.
 Browser registration and installation of the agent executable are separate steps.
+
+## Beta SDK from Actions artifacts
+
+In upstream **Release Library** (`release.yml`), run manually with
+`version_file=VERSION-DEV` and wait for the complete run to succeed. Copy the
+numeric run ID from `.../actions/runs/<run-id>`.
+
+In CPQA **Build and release Crypto Agent**, choose **Run workflow**, leave
+`upstream_tag` blank, and enter that ID in `sdk_run_id`. This consumes the native
+SDK artifacts, not the Vault, npm or Python-wheel artifacts. All four native
+platforms must be available in the same run. Manual CPQA builds upload installers
+and never create a GitHub Release.
+
+Configure repository secret `UPSTREAM_ACTIONS_TOKEN` with read access to Actions
+and Contents on `WanThinnn/Hybrid-PQ-CP-ABE`. Cross-repository artifact downloads
+require a token with access to the producer repository; see the
+[GitHub artifact documentation](https://github.com/actions/download-artifact#download-artifacts-from-other-workflow-runs-or-repositories).
+Do not enter tokens in workflow inputs.
+
+`upstream_artifacts.py` pins the run commit, VERSION-DEV and each artifact ID and
+digest before the build matrix starts. Each platform rechecks that selection,
+the artifact digest, inner `SHA256SUMS.txt` and SDK `VERSION`; missing, expired or
+changed artifacts fail without falling back to a release. The resulting runtime
+manifest retains this provenance. Leaving `sdk_run_id` blank keeps release mode.
 
 [Upstream source and build requirements](https://github.com/WanThinnn/Hybrid-PQ-CP-ABE-Library)
 · [Release v6.0.0](https://github.com/WanThinnn/Hybrid-PQ-CP-ABE-Library/releases/tag/v6.0.0)

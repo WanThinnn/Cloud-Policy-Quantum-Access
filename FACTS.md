@@ -23,6 +23,19 @@ working-tree version do not establish that a release has been published.
 
 ## CI and release gates
 
+- Crypto Agent manual builds accept `sdk_run_id` for beta native SDK artifacts
+  from a successful upstream `release.yml` run using VERSION-DEV. Selection pins
+  all four artifact IDs/digests and one upstream commit; stage validation checks
+  the inner archive checksum and version. Cross-repository downloads use the
+  `UPSTREAM_ACTIONS_TOKEN` secret (Actions/Contents read). See
+  `src/crypto_agent/upstream_artifacts.py`, `prepare_upstream.py`, and
+  `.github/workflows/crypto-agent.yml`. Release mode remains the default.
+- Product templates, email text, Django app labels and default WebAuthn RP display
+  names use **Cloud Policy Quantum Access**. This does not rename the Django app
+  identifier or change RP IDs/origins. Sources: `src/templates/`,
+  `src/config/settings/base.py`, `services/runtime_settings.py`, and
+  `src/static/js/pqc-manager.js`.
+
 - `.github/workflows/application-checks.yml` runs on pull requests, main pushes,
   manual dispatch and reusable calls. It runs deployment-helper tests, the
   isolated `security_tests` Django suite, browser/extension tests and Tailwind
