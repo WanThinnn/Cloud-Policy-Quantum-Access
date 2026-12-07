@@ -141,6 +141,13 @@ def main():
                     else:
                         raise AssertionError('Unauthorized key decrypted ciphertext')
                     if scheme == 'covercrypt':
+                        partial_cipher = call('encrypt', {'scheme': scheme, 'policy': 'Department::IT',
+                            'plaintext': plain, 'public_key': authority['public_key'], 'sign': signed})
+                        partial_request = {**request, 'ciphertext': partial_cipher['ciphertext'], 'secret_key': denied['secret_key']}
+                        assert call('decrypt', partial_request)['plaintext'] == plain
+                        # The same partial key still cannot satisfy the original
+                        # Department::IT && Level::ADMIN policy (checked above).
+                        print(f'{scheme}, signed={signed}: partial attributes allow only the matching policy OK')
                         grown = call('add_attribute', {'dimension': 'Department', 'attribute': 'FINANCE'})
                         assert grown['revision'] == 2
                         grown = call('add_dimension', {'dimension_json': json.dumps({

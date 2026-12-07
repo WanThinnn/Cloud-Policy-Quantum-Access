@@ -65,7 +65,7 @@ class CoverCryptConfigurationTests(TestCase):
             with self.subTest(condition=condition), self.assertRaises(ValueError):
                 AccessPolicy(subject_condition=condition)._generate_cpabe_policy()
 
-    def test_covercrypt_mapper_requires_every_dimension_and_exact_values(self):
+    def test_covercrypt_mapper_uses_present_dimensions_and_exact_values(self):
         attrs = {
             "department": "it",
             "role": "employee",
@@ -78,8 +78,15 @@ class CoverCryptConfigurationTests(TestCase):
         self.assertIn("department::it", mapped)
         self.assertIn("user_type::data_user", mapped)
 
-        with self.assertRaisesRegex(Exception, "missing required CoverCrypt dimensions"):
-            CPABEService.expand_hierarchical_attributes(None, {"department": "it"}, scheme="covercrypt")
+        self.assertEqual(
+            CPABEService.expand_hierarchical_attributes(None, {"employment_status": "active"}, scheme="covercrypt"),
+            ["employment_status::active"],
+        )
+        with self.assertRaisesRegex(Exception, 'no configured CoverCrypt attributes'):
+            CPABEService.expand_hierarchical_attributes(None, {}, scheme='covercrypt')
+        for invalid in (['it'], 1):
+            with self.assertRaisesRegex(Exception, 'outside the CoverCrypt dimension'):
+                CPABEService.expand_hierarchical_attributes(None, {'department': invalid}, scheme='covercrypt')
 
         attrs["department"] = "unknown"
         with self.assertRaisesRegex(Exception, "outside the CoverCrypt dimension"):

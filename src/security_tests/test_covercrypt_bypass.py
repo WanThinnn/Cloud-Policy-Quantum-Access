@@ -72,6 +72,10 @@ class CoverCryptBypassTests(SimpleTestCase):
         self.assertEqual(self.generated[0]['employment_status'], 'active')
 
     def test_regular_user_cannot_receive_policy_satisfying_attributes(self):
+        # Native crypto denies a key lacking the policy attribute, even though
+        # the mapper now correctly accepts partial authority dimensions.
+        from crypto_access.services.cpabe_service import CPABEAccessDenied
+        self.crypto.decrypt_buffer.side_effect = CPABEAccessDenied('Unsatisfied policy')
         with self.assertRaises(PermissionDenied):
             self.decrypt(admin=False)
         self.assertEqual(self.generated, [{'user_type': 'super_admin'}])
@@ -85,11 +89,22 @@ class CoverCryptBypassTests(SimpleTestCase):
         self.crypto.decrypt_buffer.assert_not_called()
 
     def test_strict_allowed_still_requires_real_attributes(self):
+        from crypto_access.services.cpabe_service import CPABEAccessDenied
+        self.crypto.decrypt_buffer.side_effect = CPABEAccessDenied('Unsatisfied policy')
         self.strict.return_value = True
         with patch.object(views.casbin_service, 'check_file_access_with_fallback', return_value=(True, 'allow')):
             with self.assertRaises(PermissionDenied):
                 self.decrypt(owner=True)
         self.assertEqual(self.generated, [{'user_type': 'super_admin'}])
+
+    def test_strict_matching_policy_does_not_require_unrelated_dimensions(self):
+        self.strict.return_value = True
+        attributes = {'employment_status': 'active'}
+        with patch.object(views.casbin_service, 'check_file_access_with_fallback', return_value=(True, 'allow')), patch.object(
+                views.casbin_service, 'get_user_attributes', return_value=attributes):
+            result, _, _ = self.decrypt(admin=False)
+        self.assertEqual(result, b'plaintext-fixture')
+        self.assertEqual(self.generated, [attributes])
 
     def test_strict_real_attributes_use_separate_cache_namespace(self):
         self.strict.return_value = True

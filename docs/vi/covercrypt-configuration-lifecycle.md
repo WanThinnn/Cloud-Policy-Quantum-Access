@@ -6,7 +6,7 @@ CoverCrypt setup nhận một object `config_json` dạng `{"dimensions":[...]}`
 
 Cú pháp upstream `config_json=@path/to/file.json` của Vault CLI đọc file trên máy CLI client rồi gửi text JSON trong request. Vault server không tự đọc file hoặc cấu hình mount vào. CPQA setup phải gửi JSON canonical do service schema tạo ra.
 
-Các `AttributeDefinition` enum active thành dimension; definition chuỗi tự do như `location` bị loại. CPQA cũng tạo dimension giới hạn `user_type` từ code `UserType` active cộng với `UserProfile.USER_TYPE_CHOICES` legacy, vì policy seed dùng `user_type` lấy từ profile. Mọi dimension dùng `hierarchical: false`; schema hiện chưa có field hierarchy. `UserAttribute` unique theo `(user, attribute)`, nên mapper yêu cầu đủ một giá trị hợp lệ cho mọi dimension trước khi yêu cầu CoverCrypt user key. Giá trị sai hoặc thiếu sẽ fail closed.
+Các `AttributeDefinition` enum active thành dimension; definition chuỗi tự do như `location` bị loại. CPQA tạo thêm `user_type` từ `UserType` active và lựa chọn profile legacy. Dimension dùng `hierarchical: false`. `UserAttribute` unique theo `(user, attribute)`: mapper kiểm tra từng giá trị được gán và chỉ đưa thuộc tính thực có của user vào khóa. Không bắt buộc có dimension không liên quan. Thuộc tính thiếu không cấp quyền; native vẫn kiểm tra policy ciphertext khi giải mã. Giá trị được gán không hợp lệ hoặc không có thuộc tính CoverCrypt nào đều bị từ chối; không giả lập giá trị mặc định.
 
 Các `AccessPolicy` seed sẵn vẫn là đầu vào phân quyền và policy của CPQA. Chúng không nằm trong JSON setup authority: setup config mô tả tập attribute, còn policy compiler dịch policy expression sang grammar CoverCrypt. CRUD policy vẫn validate qua serializer hiện có; output AI chỉ là gợi ý và được kiểm tra qua cùng compiler.
 
@@ -63,6 +63,25 @@ Manifest không secret được lưu dưới key `COVERCRYPT_KEYSET_MANIFEST_<ke
 Backup giữ Vault data path, mount, keyset ID, manifest và schema nguồn. Recovery khôi phục authority/manifest tương ứng rồi chạy `--check-vault`. Không export MSK vào Django hay backup metadata.
 
 ## Rotation giữ khả năng đọc lịch sử
+
+Trước khi cần rotation, các thay đổi **chỉ thêm** thuộc tính/giá trị có thể áp dụng
+theo batch bằng nút **Update CoverCrypt attributes**. Lưu form hoặc gán thuộc tính
+cho user không tự chạy growth. App giữ cảnh báo đến khi danh mục đã được đồng bộ;
+scheme khác bỏ qua luồng này. API super-admin `GET/POST /api/admin/covercrypt/catalog-sync/`
+trả trạng thái hoặc chủ động tạo job nền; POST cần CSRF và trả 202. UI đọc tiến độ
+thay vì giữ request qua timeout Nginx/Gunicorn. Migration `0035_covercryptcatalogjob`
+lưu trạng thái; job bị gián đoạn có thể thử lại sau khi hết ngưỡng 12 phút.
+
+Plugin/native phải là cặp hỗ trợ growth tương ứng; `add_attribute` có trong 6.2.0.
+Vault cần quyền growth/help trên mount active và ghi metadata KV. Policy runtime
+production mặc định không cấp quyền ghi metadata này; operator phải cấp quyền
+chủ động. Native dùng buffer API upstream với mode rõ ràng và CAS cho PK/MSK/manifest.
+Vault ghi intent trước từng bước, kiểm tra revision/config/verifier rồi mới công bố
+metadata bằng CAS. Lịch sử successor giữ ánh xạ thuộc tính và verifier của file cũ.
+Không chạy lại setup, đổi credentials hoặc tự cấp quyền mới cho user.
+
+Xóa/đổi tên dimension hoặc giá trị, thay hierarchy/mode và xoay khóa cần kế hoạch
+di chuyển riêng. Khi danh mục chưa đồng bộ, mã hóa mới bị chặn bởi schema mismatch.
 
 Mount ban đầu là `abe_covercrypt/` và `VAULT_SECRET_PATH` mặc định là
 `secret/data/crypto_access`. Manifest primary chỉ định mount đang dùng.

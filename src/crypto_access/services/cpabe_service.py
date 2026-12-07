@@ -778,17 +778,18 @@ class CPABEService:
                 configuration = configuration or build_covercrypt_configuration()
                 dimensions = {item['name']: set(item['attributes']) for item in configuration.dimensions}
                 mapped = []
-                missing = []
                 for name, allowed_values in dimensions.items():
                     value = attrs.get(name)
-                    if not isinstance(value, str) or not value:
-                        missing.append(name)
+                    # CoverCrypt keys can carry a subset of authority dimensions.
+                    # Absent attributes confer no rights; native decryption still
+                    # enforces the ciphertext policy without fabricated defaults.
+                    if value is None or value == '':
                         continue
-                    if value not in allowed_values:
+                    if not isinstance(value, str) or value not in allowed_values:
                         raise CPABEAccessDenied(f"User attribute '{name}' has a value outside the CoverCrypt dimension.")
                     mapped.append(f"{name}::{value}")
-                if missing:
-                    raise CPABEAccessDenied("User is missing required CoverCrypt dimensions: " + ", ".join(missing))
+                if not mapped:
+                    raise CPABEAccessDenied('User has no configured CoverCrypt attributes.')
                 return sorted(mapped)
             except CoverCryptConfigurationError as exc:
                 raise CPABEError(f"CoverCrypt dimensions are invalid: {exc}") from exc
